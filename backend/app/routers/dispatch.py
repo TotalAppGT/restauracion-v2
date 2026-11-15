@@ -904,6 +904,77 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
             }
             return {"ok": True, "data": data}
 
+        if action == "generarPDFGrupos":
+            import io as _io
+            from fpdf import FPDF
+            rows = payload.get("data") or []
+            titulo = str(payload.get("titulo") or "Base de Grupos")
+            filtros_txt = str(payload.get("filtros") or "")
+            if not rows:
+                return {"ok": False, "msg": "No hay datos para el PDF"}
+            sys_nom = _get_church_name(db)
+            cols = [("Código", 15), ("Líder", 40), ("D", 7), ("Z", 7), ("Área", 8), ("Sector", 8),
+                    ("Grupo", 9), ("Anfitrión", 30), ("Sup. Sector", 28), ("Ayuda Pastor", 28),
+                    ("Pastor Zona", 30), ("Estado", 15), ("Cubierto por", 24)]
+            keys = ["Codigo", "Lider", "D", "Z", "Area", "Sector", "Grupo", "Anfitrion", "SupSector",
+                    "AyudaPastor", "PastorZona", "Estado", "CubiertoPor"]
+            try:
+                pdf = FPDF('L', 'mm', 'Letter')
+                pdf.set_auto_page_break(True, 10)
+                pdf.set_margin(10)
+                W = pdf.w - 20
+                x0 = 10
+
+                def _header():
+                    pdf.set_fill_color(26, 58, 92); pdf.rect(0, 0, pdf.w, 20, 'F')
+                    pdf.set_text_color(255, 255, 255); pdf.set_font('Helvetica', 'B', 14)
+                    pdf.set_xy(x0, 4); pdf.cell(W * 0.7, 7, pdf_safe(sys_nom or 'REDIL')[:45], 0, 0, 'L')
+                    pdf.set_font('Helvetica', '', 8); pdf.set_text_color(185, 205, 230)
+                    sub = titulo + ((" · " + filtros_txt) if filtros_txt else "") + " · " + datetime.now().strftime('%d/%m/%Y')
+                    pdf.set_xy(x0, 11); pdf.cell(W * 0.9, 4, pdf_safe(sub)[:120], 0, 0, 'L')
+                    y = 24
+                    pdf.set_text_color(26, 58, 92); pdf.set_font('Helvetica', 'B', 10)
+                    pdf.set_xy(x0, y); pdf.cell(W, 5, pdf_safe(f"{len(rows)} grupos"), 0, 1, 'R')
+                    y = 30
+                    pdf.set_y(y)
+                    pdf.set_fill_color(26, 58, 92); pdf.set_text_color(255, 255, 255); pdf.set_font('Helvetica', 'B', 6.4)
+                    x = x0
+                    for (label, w) in cols:
+                        pdf.set_xy(x, y); pdf.cell(w, 6, pdf_safe(label), 0, 0, 'C', True); x += w
+                    pdf.set_y(y + 6)
+                    return y + 6
+
+                pdf.add_page()
+                _header()
+                pdf.set_text_color(30, 40, 55); pdf.set_font('Helvetica', '', 6.1)
+                rh = 5.1
+                for idx, r in enumerate(rows):
+                    if pdf.get_y() + rh > pdf.h - 12:
+                        pdf.add_page(); _header()
+                        pdf.set_text_color(30, 40, 55); pdf.set_font('Helvetica', '', 6.1)
+                    if idx % 2 == 1:
+                        pdf.set_fill_color(246, 249, 253)
+                        pdf.rect(x0, pdf.get_y(), sum(c[1] for c in cols), rh, 'F')
+                    x = x0; y = pdf.get_y()
+                    for (label, w), k in zip(cols, keys):
+                        val = r.get(k, "")
+                        val = "" if val is None else str(val)
+                        maxc = max(3, int(w / 1.55))
+                        if len(val) > maxc: val = val[:maxc - 1] + "…"
+                        pdf.set_xy(x, y); pdf.cell(w, rh, pdf_safe(val), 0, 0, 'L' if k in ("Lider", "Anfitrion", "SupSector", "AyudaPastor", "PastorZona", "CubiertoPor") else 'C')
+                        x += w
+                    pdf.set_y(y + rh)
+                pdf.set_y(pdf.get_y() + 3)
+                pdf.set_draw_color(180, 195, 215); pdf.set_line_width(0.4)
+                pdf.line(x0, pdf.get_y(), pdf.w - x0, pdf.get_y())
+                pdf.set_font('Helvetica', 'B', 7); pdf.set_text_color(26, 58, 92)
+                pdf.set_xy(x0, pdf.get_y() + 2); pdf.cell(W, 5, pdf_safe(f"Total: {len(rows)} grupos"), 0, 0, 'L')
+                pdf.set_font('Helvetica', '', 6.2); pdf.set_text_color(140, 150, 165)
+                pdf.set_xy(x0, pdf.get_y() + 6); pdf.cell(W, 4, 'Daniel Martinez - Total App GT', 0, 0, 'R')
+                return {"ok": True, "pdf_base64": base64.b64encode(bytes(pdf.output())).decode("ascii"), "nombreArchivo": "base_grupos"}
+            except Exception as e:
+                return {"ok": False, "msg": "Error al generar PDF: " + str(e)}
+
         if action == "getHermanoByCodigo":
             h = db.query(Hermano).filter(Hermano.codigo_lead == payload.get("codigo")).first()
             if h: return {"ok": True, "data": db_to_gas(h, HERMANO_MAP)}

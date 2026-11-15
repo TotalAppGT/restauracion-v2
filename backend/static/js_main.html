@@ -2740,12 +2740,15 @@ function renderBaseGrupos(el){
   el.innerHTML=`<div class="mod-hdr"><h2><i class="fas fa-home"></i> Base de Grupos</h2>
   <div class="mod-acts">
     <button class="btn btn-in btn-sm" onclick="exportBaseGruposExcel()"><i class="fas fa-file-excel"></i> Excel</button>
+    <button class="btn btn-er btn-sm" onclick="descargarBaseGruposPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
     <button class="btn btn-pr btn-sm" onclick="imprimirBaseGrupos()"><i class="fas fa-print"></i> Imprimir</button>
   </div></div>
   <div id="gruposDash" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"></div>
   <div class="card">
     <div class="fr">
       <div class="sb2"><i class="fas fa-search"></i><input type="text" id="gFQ" placeholder="Buscar grupo, líder, código, anfitrión..." oninput="filtrarGrupos()"></div>
+      <select class="fsl" id="gFD" onchange="filtrarGrupos()"><option value="">Distrito: Todos</option></select>
+      <select class="fsl" id="gFZ" onchange="filtrarGrupos()"><option value="">Zona: Todas</option></select>
       <select class="fsl" id="gFE" onchange="filtrarGrupos()"><option value="">Estado: Todos</option><option>Activo</option><option>Abierto</option><option>Cerrado</option><option>Pendiente</option><option>Sin Líder</option><option>Cubierto</option></select>
       <span id="gCount" style="font-size:12px;color:var(--tx2);margin-left:auto"></span>
     </div>
@@ -2759,10 +2762,11 @@ function renderBaseGrupos(el){
 function renderGruposDash(){
   var el=document.getElementById('gruposDash'); if(!el)return;
   var estados=['Activo','Abierto','Cerrado','Pendiente','Sin Líder','Cubierto'];
-  var counts={}; (_grupos||[]).forEach(function(g){var e=(g['Estado']||'Activo');counts[e]=(counts[e]||0)+1;});
+  var base=_gruposBaseFiltrados();
+  var counts={}; base.forEach(function(g){var e=(g['Estado']||'Activo');counts[e]=(counts[e]||0)+1;});
   Object.keys(counts).forEach(function(e){ if(estados.indexOf(e)<0)estados.push(e); });
   var colors={'Activo':'#27ae60','Abierto':'#2563a8','Cerrado':'#c0392b','Pendiente':'#e8a020','Sin Líder':'#c0392b','Cubierto':'#7d3c98'};
-  var cards=[{e:'',label:'Total',v:(_grupos||[]).length,c:'#1a3a5c'}];
+  var cards=[{e:'',label:'Total',v:base.length,c:'#1a3a5c'}];
   estados.forEach(function(e){cards.push({e:e,label:e,v:counts[e]||0,c:colors[e]||'#64748b'});});
   el.innerHTML=cards.map(function(k){
     var act=(_grupoEstadoSel===k.e)?';outline:2px solid '+k.c+';background:#fff':'';
@@ -2776,17 +2780,40 @@ function setGrupoEstado(e){
   var s=document.getElementById('gFE'); if(s)s.value=_grupoEstadoSel;
   filtrarGrupos();
 }
-function _gruposFiltrados(){
+function _gruposBaseFiltrados(){
   var q=((document.getElementById('gFQ')||{}).value||'').trim().toLowerCase();
-  var e=(document.getElementById('gFE')||{}).value||'';
-  _grupoEstadoSel=e;
+  var fd=(document.getElementById('gFD')||{}).value||'';
+  var fz=(document.getElementById('gFZ')||{}).value||'';
   return (_grupos||[]).filter(function(g){
-    if(e && (g['Estado']||'Activo')!==e) return false;
+    if(fd && String(g['Distrito']||'').trim()!==fd) return false;
+    if(fz && String(g['Zona']||'').trim()!==fz) return false;
     if(q && JSON.stringify(g).toLowerCase().indexOf(q)<0) return false;
     return true;
   });
 }
-function loadBaseGrupos(){call('getBaseGrupos',{},function(_,r){_grupos=(r&&r.ok&&r.data)?r.data:[];renderGruposDash();filtrarGrupos();});call('getHermanos',{},function(_,d){_herm=Array.isArray(d)?d:[];APP.hermanos=_herm;});}
+function _gruposFiltrados(){
+  var e=(document.getElementById('gFE')||{}).value||'';
+  _grupoEstadoSel=e;
+  return _gruposBaseFiltrados().filter(function(g){
+    if(e && (g['Estado']||'Activo')!==e) return false;
+    return true;
+  });
+}
+function _gruposFiltrosTexto(){
+  var parts=[];
+  var q=((document.getElementById('gFQ')||{}).value||'').trim(); if(q)parts.push('Buscar: '+q);
+  var fd=(document.getElementById('gFD')||{}).value||''; if(fd)parts.push('Distrito '+fd);
+  var fz=(document.getElementById('gFZ')||{}).value||''; if(fz)parts.push('Zona '+fz);
+  var fe=(document.getElementById('gFE')||{}).value||''; if(fe)parts.push('Estado: '+fe);
+  return parts.length?parts.join(' | '):'Todos los grupos';
+}
+function loadBaseGrupos(){call('getBaseGrupos',{},function(_,r){_grupos=(r&&r.ok&&r.data)?r.data:[];poblarGruposFiltros();renderGruposDash();filtrarGrupos();});call('getHermanos',{},function(_,d){_herm=Array.isArray(d)?d:[];APP.hermanos=_herm;});}
+function poblarGruposFiltros(){
+  var ds=[...new Set((_grupos||[]).map(function(g){return String(g['Distrito']||'').trim();}).filter(Boolean))].sort(function(a,b){return (parseInt(a)||999)-(parseInt(b)||999);});
+  var zs=[...new Set((_grupos||[]).map(function(g){return String(g['Zona']||'').trim();}).filter(Boolean))].sort(function(a,b){return (parseInt(a)||999)-(parseInt(b)||999);});
+  var d=document.getElementById('gFD'); if(d){var cd=d.value; d.innerHTML='<option value="">Distrito: Todos</option>'+ds.map(function(x){return '<option value="'+esc(x)+'">D'+esc(x)+'</option>';}).join(''); d.value=cd;}
+  var z=document.getElementById('gFZ'); if(z){var cz=z.value; z.innerHTML='<option value="">Zona: Todas</option>'+zs.map(function(x){return '<option value="'+esc(x)+'">Z'+esc(x)+'</option>';}).join(''); z.value=cz;}
+}
 function filtrarGrupos(){
   var d=_gruposFiltrados();
   renderGruposTb(d);
@@ -2846,6 +2873,22 @@ function verGrupoDetalle(codigo){
 function exportBaseGruposExcel(){
   var rows=_gruposFiltrados().map(function(g){return {'Código':g['CodigoL'],'Líder':g['NombreL'],'D':g['Distrito'],'Z':g['Zona'],'Área':g['Area'],'Sector':g['Sector'],'Grupo':g['Grupo'],'Anfitrión':g['Anfitrion'],'Sup. Sector':g['SupSector'],'Sup. Área':g['SupArea'],'Ayuda Pastor':g['AyudaPastor'],'Pastor Zona':g['PastorZona'],'Pastor Distrito':g['PastorDistrito'],'Estado':g['Estado'],'Cubierto por':g['CubiertoPor'],'Dirección':g['Direccion'],'Comentario':g['Observaciones']};});
   exportXLS(rows,'Base de Grupos','base_grupos');
+}
+function descargarBaseGruposPDF(){
+  var rows=_gruposFiltrados().map(function(g){return {'Codigo':g['CodigoL']||'','Lider':g['NombreL']||'','D':g['Distrito']||'','Z':g['Zona']||'','Area':g['Area']||'','Sector':g['Sector']||'','Grupo':g['Grupo']||'','Anfitrion':g['Anfitrion']||'','SupSector':g['SupSector']||'','AyudaPastor':g['AyudaPastor']||'','PastorZona':g['PastorZona']||'','Estado':g['Estado']||'','CubiertoPor':g['CubiertoPor']||''};});
+  if(!rows.length){toast('No hay grupos para exportar','wa');return;}
+  loading(true);
+  call('generarPDFGrupos',{data:rows,filtros:_gruposFiltrosTexto(),titulo:'Base de Grupos'},function(_,res){
+    loading(false);
+    if(!res||!res.ok){toast((res&&res.msg)||'Error al generar PDF','er');return;}
+    try{
+      var bin=atob(res.pdf_base64);var bytes=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+      var blob=new Blob([bytes],{type:'application/pdf'});var a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);a.download=(res.nombreArchivo||'base_grupos')+'.pdf';
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(function(){URL.revokeObjectURL(a.href);},1500);
+    }catch(e){toast('Error al descargar PDF: '+e.message,'er');}
+  });
 }
 function imprimirBaseGrupos(){
   var rows=_gruposFiltrados().map(function(g){return '<tr><td>'+esc(g['CodigoL'])+'</td><td><b>'+esc(g['NombreL'])+'</b></td><td>'+esc(g['Distrito']||'-')+'</td><td>'+esc(g['Zona']||'-')+'</td><td>'+esc(g['Area']||'-')+'</td><td>'+esc(g['Sector']||'-')+'</td><td>'+esc(g['Grupo']||'-')+'</td><td>'+esc(g['Anfitrion']||'-')+'</td><td>'+esc(g['SupSector']||'-')+'</td><td>'+esc(g['SupArea']||'-')+'</td><td>'+esc(g['AyudaPastor']||'-')+'</td><td>'+esc(g['PastorZona']||'-')+'</td><td>'+esc(g['PastorDistrito']||'-')+'</td><td>'+esc(g['Estado']||'Activo')+'</td><td>'+esc(g['CubiertoPor']||'-')+'</td><td>'+esc(g['Direccion']||'-')+'</td><td>'+esc(g['Observaciones']||'-')+'</td></tr>';}).join('');
