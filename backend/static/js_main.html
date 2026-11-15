@@ -2799,8 +2799,8 @@ function renderGruposTb(d){
   tb.innerHTML=d.map(function(g){
     var dif=(g['Direccion']||'');
     return '<tr>'
-      +'<td><b style="font-family:monospace">'+esc(g['CodigoL'])+'</b></td>'
-      +'<td><span style="cursor:pointer;color:var(--pr);font-weight:800;text-decoration:underline" onclick="verGrupoDetalle(\''+esc(g['CodigoL'])+'\')" title="Ver detalle">'+esc(g['NombreL'])+'</span>'+(g['CubiertoPor']?' <span style="font-size:10px;color:var(--tx3)">(cubre: '+esc(g['CubiertoPor'])+')</span>':'')+'</td>'
+      +'<td><span class="bdg bb" style="cursor:pointer" onclick="verGrupoDetalle(\''+esc(g['CodigoL'])+'\')" title="Ver detalle">'+esc(g['CodigoL'])+'</span></td>'
+      +'<td><b style="cursor:pointer" onclick="verGrupoDetalle(\''+esc(g['CodigoL'])+'\')" title="Ver detalle">'+esc(g['NombreL'])+'</b>'+(g['CubiertoPor']?' <span style="font-size:10px;color:var(--tx3)">(cubre: '+esc(g['CubiertoPor'])+')</span>':'')+'</td>'
       +'<td>'+esc(g['Distrito']||'-')+'</td><td>'+esc(g['Zona']||'-')+'</td><td>'+esc(g['Area']||'-')+'</td><td>'+esc(g['Sector']||'-')+'</td><td>'+esc(g['Grupo']||'-')+'</td>'
       +'<td>'+esc(g['Anfitrion']||'-')+'</td><td>'+esc(g['SupSector']||'-')+'</td><td>'+esc(g['SupArea']||'-')+'</td>'
       +'<td>'+esc(g['AyudaPastor']||'-')+'</td><td style="color:var(--pr2);font-weight:700">'+esc(g['PastorZona']||'-')+'</td><td style="color:var(--pr)">'+esc(g['PastorDistrito']||'-')+'</td>'
