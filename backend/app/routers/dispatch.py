@@ -860,12 +860,49 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
                 grupos.append({
                     "ID": h.id, "CodigoL": h.codigo_lead, "NombreL": h.nombre,
                     "Anfitrion": h.anfitrion or "", "SupSector": h.sup_sector or "",
-                    "AyudaPastor": h.ayuda_pastor or "", "PastorZona": h.pastor_zona or "",
+                    "SupArea": h.sup_area or "", "AyudaPastor": h.ayuda_pastor or "",
+                    "PastorZona": h.pastor_zona or "",
                     "PastorDistrito": pd_map.get(d, ""), "Distrito": h.distrito or "", "Zona": h.zona or "",
+                    "Area": h.area or "", "Sector": h.sector or "", "Grupo": h.grupo or "",
+                    "Direccion": h.direccion or "", "CodigoSup": h.codigo_sup or "", "CodigoPastor": h.codigo_pastor or "",
                     "Estado": h.estado_grupo or "Activo", "CubiertoPor": h.cubierto_por or "",
                     "Observaciones": h.observaciones_grupo or ""
                 })
             return {"ok": True, "data": grupos}
+
+        if action == "getGrupoDetalle":
+            codigo = str(payload.get("codigo") or "").strip()
+            h = db.query(Hermano).filter(Hermano.codigo_lead == codigo).first()
+            if not h:
+                return {"ok": False, "msg": "Grupo no encontrado"}
+            pd_map = {}
+            for pd_ in db.query(PastorDistrito).all():
+                if pd_.nombre_pastor_distrito:
+                    pd_map[str(pd_.distrito or "").strip()] = str(pd_.nombre_pastor_distrito).strip()
+            reps = db.query(Reporte).filter(Reporte.codigo == codigo).order_by(Reporte.fecha.desc(), Reporte.id.desc()).limit(30).all()
+            reps = _dedup_reportes(reps)[:8]
+            hist = [{
+                "fecha": str(r.fecha) if r.fecha else "",
+                "ofrenda": float(r.ofrenda_total or 0),
+                "asistencia": int(r.asistencia or 0),
+                "recibida": _recibida(r),
+                "origen": r.reporte_origen or "",
+                "tipo": r.tipo_reporte or ""
+            } for r in reps]
+            data = {
+                "ID": h.id, "CodigoL": h.codigo_lead, "NombreL": h.nombre,
+                "Distrito": h.distrito or "", "Zona": h.zona or "", "Area": h.area or "",
+                "Sector": h.sector or "", "Grupo": h.grupo or "",
+                "Anfitrion": h.anfitrion or "", "Direccion": h.direccion or "",
+                "SupSector": h.sup_sector or "", "SupArea": h.sup_area or "",
+                "AyudaPastor": h.ayuda_pastor or "", "PastorZona": h.pastor_zona or "",
+                "PastorDistrito": pd_map.get(str(h.distrito or "").strip(), ""),
+                "CodigoSup": h.codigo_sup or "", "CodigoPastor": h.codigo_pastor or "",
+                "Estado": h.estado_grupo or "Activo", "CubiertoPor": h.cubierto_por or "",
+                "Observaciones": h.observaciones_grupo or "",
+                "Reportes": hist
+            }
+            return {"ok": True, "data": data}
 
         if action == "getHermanoByCodigo":
             h = db.query(Hermano).filter(Hermano.codigo_lead == payload.get("codigo")).first()

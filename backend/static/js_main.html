@@ -2735,34 +2735,121 @@ function filterHerm(q){_hermQ=q||'';filterHermTable();}
 function filterHermTable(){var q=_hermQ.toLowerCase(),dist=(document.getElementById('hFD')||{}).value||'',zona=(document.getElementById('hFZ')||{}).value||'',estado=(document.getElementById('hFE')||{}).value||'';renderHermTb(_herm.filter(function(h){if(dist&&h['Distrito']!==dist)return false;if(zona&&h['Zona']!==zona)return false;if(estado&&(h['Estado Grupo']||'Activo')!==estado)return false;if(q&&!JSON.stringify(h).toLowerCase().includes(q))return false;return true;}));}
 function _estadoGrupoBadge(e){e=e||'Activo';var c={'Activo':'bg','Abierto':'bb','Cerrado':'br','Pendiente':'bo','Sin Líder':'br','Cubierto':'bi'}[e]||'bb';return '<span class="bdg '+c+'">'+esc(e)+'</span>';}
 var _grupos=[];
+var _grupoEstadoSel='';
 function renderBaseGrupos(el){
   el.innerHTML=`<div class="mod-hdr"><h2><i class="fas fa-home"></i> Base de Grupos</h2>
   <div class="mod-acts">
     <button class="btn btn-in btn-sm" onclick="exportBaseGruposExcel()"><i class="fas fa-file-excel"></i> Excel</button>
     <button class="btn btn-pr btn-sm" onclick="imprimirBaseGrupos()"><i class="fas fa-print"></i> Imprimir</button>
   </div></div>
+  <div id="gruposDash" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"></div>
   <div class="card">
     <div class="fr">
-      <div class="sb2"><i class="fas fa-search"></i><input type="text" placeholder="Buscar grupo..." oninput="filtrarGrupos(this.value)"></div>
+      <div class="sb2"><i class="fas fa-search"></i><input type="text" id="gFQ" placeholder="Buscar grupo, líder, código, anfitrión..." oninput="filtrarGrupos()"></div>
       <select class="fsl" id="gFE" onchange="filtrarGrupos()"><option value="">Estado: Todos</option><option>Activo</option><option>Abierto</option><option>Cerrado</option><option>Pendiente</option><option>Sin Líder</option><option>Cubierto</option></select>
+      <span id="gCount" style="font-size:12px;color:var(--tx2);margin-left:auto"></span>
     </div>
-    <div class="tw"><table>
-      <thead><tr><th>Codigo</th><th>Lider</th><th>Anfitrion</th><th>Sup. Sector</th><th>Ayuda Pastor</th><th>Pastor Zona</th><th>Pastor Distrito</th><th>Estado</th><th>Comentario</th><th></th></tr></thead>
+    <div class="tw" style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%"><table style="min-width:1900px">
+      <thead><tr><th>Código</th><th>Líder</th><th>D</th><th>Z</th><th>Área</th><th>Sector</th><th>Grupo</th><th>Anfitrión</th><th>Sup. Sector</th><th>Sup. Área</th><th>Ayuda Pastor</th><th>Pastor Zona</th><th>Pastor Distrito</th><th>Estado</th><th>Cubierto por</th><th>Dirección</th><th>Comentario</th><th></th></tr></thead>
       <tbody id="gruposTb"></tbody>
     </table></div>
   </div>`;
   loadBaseGrupos();
 }
-function loadBaseGrupos(){call('getBaseGrupos',{},function(_,r){_grupos=(r&&r.ok&&r.data)?r.data:[];renderGruposTb(_grupos);});call('getHermanos',{},function(_,d){_herm=Array.isArray(d)?d:[];APP.hermanos=_herm;});}
-function filtrarGrupos(q){q=q||'';var e=(document.getElementById('gFE')||{}).value||'';renderGruposTb(_grupos.filter(function(g){if(e&&g['Estado']!==e)return false;if(q&&!JSON.stringify(g).toLowerCase().includes(q.toLowerCase()))return false;return true;}));}
-function renderGruposTb(d){var tb=document.getElementById('gruposTb');if(!tb)return;if(!d.length){tb.innerHTML='<tr><td colspan="10"><div class="empty-r"><p>Sin grupos</p></div></td></tr>';return;}tb.innerHTML=d.map(function(g){return '<tr><td><b style="font-family:monospace">'+esc(g['CodigoL'])+'</b></td><td><b>'+esc(g['NombreL'])+'</b>'+(g['CubiertoPor']?' <span style="font-size:10px;color:var(--tx3)">(cubre: '+esc(g['CubiertoPor'])+')</span>':'')+'</td><td>'+esc(g['Anfitrion']||'-')+'</td><td>'+esc(g['SupSector']||'-')+'</td><td>'+esc(g['AyudaPastor']||'-')+'</td><td style="color:var(--pr2);font-weight:700">'+esc(g['PastorZona']||'-')+'</td><td style="color:var(--pr)">'+esc(g['PastorDistrito']||'-')+'</td><td>'+_estadoGrupoBadge(g['Estado'])+'</td><td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(g['Observaciones']||'')+'">'+esc(g['Observaciones']||'-')+'</td><td><button class="ab-btn ab-ed" onclick="editHerm(\''+esc(g['ID'])+'\')"><i class="fas fa-edit"></i></button></td></tr>';}).join('');}
+function renderGruposDash(){
+  var el=document.getElementById('gruposDash'); if(!el)return;
+  var estados=['Activo','Abierto','Cerrado','Pendiente','Sin Líder','Cubierto'];
+  var counts={}; (_grupos||[]).forEach(function(g){var e=(g['Estado']||'Activo');counts[e]=(counts[e]||0)+1;});
+  Object.keys(counts).forEach(function(e){ if(estados.indexOf(e)<0)estados.push(e); });
+  var colors={'Activo':'#27ae60','Abierto':'#2563a8','Cerrado':'#c0392b','Pendiente':'#e8a020','Sin Líder':'#c0392b','Cubierto':'#7d3c98'};
+  var cards=[{e:'',label:'Total',v:(_grupos||[]).length,c:'#1a3a5c'}];
+  estados.forEach(function(e){cards.push({e:e,label:e,v:counts[e]||0,c:colors[e]||'#64748b'});});
+  el.innerHTML=cards.map(function(k){
+    var act=(_grupoEstadoSel===k.e)?';outline:2px solid '+k.c+';background:#fff':'';
+    return '<div onclick="setGrupoEstado(\''+esc(k.e).replace(/'/g,"\\'")+'\')" style="cursor:pointer;flex:1 1 128px;min-width:118px;background:linear-gradient(150deg,#ffffff,#f4f7fb);border:1px solid #e2e8f2;border-left:4px solid '+k.c+';border-radius:10px;padding:12px 14px;box-shadow:0 2px 8px rgba(0,0,0,.04)'+act+'">'
+      +'<div style="font-size:26px;font-weight:900;color:'+k.c+';line-height:1.1">'+k.v+'</div>'
+      +'<div style="font-size:11px;color:#64748b;font-weight:800;margin-top:3px">'+esc(k.label)+'</div></div>';
+  }).join('');
+}
+function setGrupoEstado(e){
+  _grupoEstadoSel=e||'';
+  var s=document.getElementById('gFE'); if(s)s.value=_grupoEstadoSel;
+  filtrarGrupos();
+}
+function _gruposFiltrados(){
+  var q=((document.getElementById('gFQ')||{}).value||'').trim().toLowerCase();
+  var e=(document.getElementById('gFE')||{}).value||'';
+  _grupoEstadoSel=e;
+  return (_grupos||[]).filter(function(g){
+    if(e && (g['Estado']||'Activo')!==e) return false;
+    if(q && JSON.stringify(g).toLowerCase().indexOf(q)<0) return false;
+    return true;
+  });
+}
+function loadBaseGrupos(){call('getBaseGrupos',{},function(_,r){_grupos=(r&&r.ok&&r.data)?r.data:[];renderGruposDash();filtrarGrupos();});call('getHermanos',{},function(_,d){_herm=Array.isArray(d)?d:[];APP.hermanos=_herm;});}
+function filtrarGrupos(){
+  var d=_gruposFiltrados();
+  renderGruposTb(d);
+  renderGruposDash();
+  var c=document.getElementById('gCount'); if(c)c.textContent=d.length+' de '+(_grupos||[]).length+' grupos';
+}
+function renderGruposTb(d){
+  var tb=document.getElementById('gruposTb');if(!tb)return;
+  if(!d.length){tb.innerHTML='<tr><td colspan="18"><div class="empty-r"><p>Sin grupos</p></div></td></tr>';return;}
+  tb.innerHTML=d.map(function(g){
+    var dif=(g['Direccion']||'');
+    return '<tr>'
+      +'<td><b style="font-family:monospace">'+esc(g['CodigoL'])+'</b></td>'
+      +'<td><span style="cursor:pointer;color:var(--pr);font-weight:800;text-decoration:underline" onclick="verGrupoDetalle(\''+esc(g['CodigoL'])+'\')" title="Ver detalle">'+esc(g['NombreL'])+'</span>'+(g['CubiertoPor']?' <span style="font-size:10px;color:var(--tx3)">(cubre: '+esc(g['CubiertoPor'])+')</span>':'')+'</td>'
+      +'<td>'+esc(g['Distrito']||'-')+'</td><td>'+esc(g['Zona']||'-')+'</td><td>'+esc(g['Area']||'-')+'</td><td>'+esc(g['Sector']||'-')+'</td><td>'+esc(g['Grupo']||'-')+'</td>'
+      +'<td>'+esc(g['Anfitrion']||'-')+'</td><td>'+esc(g['SupSector']||'-')+'</td><td>'+esc(g['SupArea']||'-')+'</td>'
+      +'<td>'+esc(g['AyudaPastor']||'-')+'</td><td style="color:var(--pr2);font-weight:700">'+esc(g['PastorZona']||'-')+'</td><td style="color:var(--pr)">'+esc(g['PastorDistrito']||'-')+'</td>'
+      +'<td>'+_estadoGrupoBadge(g['Estado'])+'</td><td>'+esc(g['CubiertoPor']||'-')+'</td>'
+      +'<td style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(dif||'')+'">'+esc(dif||'-')+'</td>'
+      +'<td style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(g['Observaciones']||'')+'">'+esc(g['Observaciones']||'-')+'</td>'
+      +'<td><div class="ab"><button class="ab-btn ab-vw" onclick="verGrupoDetalle(\''+esc(g['CodigoL'])+'\')" title="Ver detalle"><i class="fas fa-eye"></i></button><button class="ab-btn ab-ed" onclick="editHerm(\''+esc(g['ID'])+'\')" title="Editar"><i class="fas fa-edit"></i></button></div></td>'
+      +'</tr>';
+  }).join('');
+}
+function _dgField(label,val){return '<div><div style="font-size:10px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px">'+label+'</div><div style="font-size:13px;font-weight:700;color:#0f172a">'+esc(val||'-')+'</div></div>';}
+function detalleGrupoHTML(g,reps){
+  var hist='';
+  if(reps){
+    if(reps.length){
+      hist='<div style="margin-top:16px"><div style="font-size:12px;font-weight:900;color:#1a3a5c;margin-bottom:6px"><i class="fas fa-history"></i> Últimos reportes</div>'
+        +'<div class="tw" style="overflow-x:auto"><table style="min-width:520px"><thead><tr><th>Fecha</th><th>AGF</th><th>Ofrenda</th><th>Ofrenda</th><th>Origen</th><th>Reunión</th></tr></thead><tbody>'
+        +reps.map(function(r){return '<tr><td>'+fmtD(r.fecha)+'</td><td>'+r.asistencia+'</td><td>'+fmtQ(r.ofrenda)+'</td><td>'+(r.recibida?'<span class="bdg bg">Recibida</span>':'<span class="bdg bo">Pendiente</span>')+'</td><td>'+esc(r.origen||'-')+'</td><td>'+esc(r.tipo||'-')+'</td></tr>';}).join('')
+        +'</tbody></table></div></div>';
+    } else {
+      hist='<div style="margin-top:14px;color:#94a3b8;font-size:12px">Sin reportes registrados para este grupo.</div>';
+    }
+  }
+  return '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px">'
+    +'<div style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#1a3a5c,#2563a8);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px">'+esc((g.NombreL||'?').slice(0,1))+'</div>'
+    +'<div><div style="font-size:18px;font-weight:900;color:#1a3a5c">'+esc(g.NombreL||'')+'</div><div style="font-size:12px;color:#64748b"><span class="bdg bb">'+esc(g.CodigoL||'')+'</span> '+_estadoGrupoBadge(g.Estado)+(g.CubiertoPor?' <span style="font-size:11px">· cubre: '+esc(g.CubiertoPor)+'</span>':'')+'</div></div></div>'
+    +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">'
+    + _dgField('Distrito',g.Distrito)+_dgField('Zona',g.Zona)+_dgField('Área',g.Area)+_dgField('Sector',g.Sector)
+    + _dgField('Grupo',g.Grupo)+_dgField('Código',g.CodigoL)+_dgField('Cód. Supervisor',g.CodigoSup)+_dgField('Cód. Pastor',g.CodigoPastor)
+    + _dgField('Anfitrión',g.Anfitrion)+_dgField('Dirección',g.Direccion)+_dgField('Sup. Sector',g.SupSector)+_dgField('Sup. Área',g.SupArea)
+    + _dgField('Ayuda de Pastor',g.AyudaPastor)+_dgField('Pastor de Zona',g.PastorZona)+_dgField('Pastor de Distrito',g.PastorDistrito)+_dgField('Cubierto por',g.CubiertoPor)
+    +'</div>'
+    + (g.Observaciones?'<div style="margin-top:12px;background:#f8fafc;border:1px solid #e2e8f2;border-radius:8px;padding:10px 12px"><div style="font-size:10px;font-weight:800;color:#94a3b8;text-transform:uppercase">Observaciones</div><div style="font-size:13px;color:#334155">'+esc(g.Observaciones)+'</div></div>':'')
+    + hist;
+}
+function verGrupoDetalle(codigo){
+  var g=(_grupos||[]).find(function(x){return String(x['CodigoL'])===String(codigo);});
+  openModal('Detalle del Grupo', '<div id="gDetalleWrap">'+(g?detalleGrupoHTML(g,null):'<div style="padding:20px;text-align:center;color:#94a3b8">Cargando…</div>')+'</div>', '<button class="btn btn-ol" onclick="closeModal()">Cerrar</button>');
+  call('getGrupoDetalle',{codigo:codigo},function(_,r){
+    if(r&&r.ok&&r.data){var w=document.getElementById('gDetalleWrap');if(w)w.innerHTML=detalleGrupoHTML(r.data,r.data.Reportes||[]);}
+  });
+}
 function exportBaseGruposExcel(){
-  var rows=_grupos.map(function(g){return {'Codigo':g['CodigoL'],'Lider':g['NombreL'],'Anfitrion':g['Anfitrion'],'Sup. Sector':g['SupSector'],'Ayuda Pastor':g['AyudaPastor'],'Pastor Zona':g['PastorZona'],'Pastor Distrito':g['PastorDistrito'],'Estado':g['Estado'],'Comentario':g['Observaciones']};});
+  var rows=_gruposFiltrados().map(function(g){return {'Código':g['CodigoL'],'Líder':g['NombreL'],'D':g['Distrito'],'Z':g['Zona'],'Área':g['Area'],'Sector':g['Sector'],'Grupo':g['Grupo'],'Anfitrión':g['Anfitrion'],'Sup. Sector':g['SupSector'],'Sup. Área':g['SupArea'],'Ayuda Pastor':g['AyudaPastor'],'Pastor Zona':g['PastorZona'],'Pastor Distrito':g['PastorDistrito'],'Estado':g['Estado'],'Cubierto por':g['CubiertoPor'],'Dirección':g['Direccion'],'Comentario':g['Observaciones']};});
   exportXLS(rows,'Base de Grupos','base_grupos');
 }
 function imprimirBaseGrupos(){
-  var rows=_grupos.map(function(g,i){return '<tr><td>'+esc(g['CodigoL'])+'</td><td><b>'+esc(g['NombreL'])+'</b></td><td>'+esc(g['Anfitrion']||'-')+'</td><td>'+esc(g['SupSector']||'-')+'</td><td>'+esc(g['AyudaPastor']||'-')+'</td><td>'+esc(g['PastorZona']||'-')+'</td><td>'+esc(g['PastorDistrito']||'-')+'</td><td>'+esc(g['Estado']||'Activo')+'</td><td>'+esc(g['Observaciones']||'-')+'</td></tr>';}).join('');
-  var h='<!DOCTYPE html><html><head><meta charset="UTF-8"><style>@page{size:letter landscape;margin:0.4in}body{font-family:Arial;font-size:10px}h1{font-size:16px;margin-bottom:4px}table{width:100%;border-collapse:collapse;margin-top:8px}th{background:#1a3a5c;color:#fff;padding:5px;text-align:left}td{border:1px solid #d6dce8;padding:3px 6px}</style></head><body><h1>'+(esc((APP.config&&APP.config.nombre)||'Iglesia Restauracion'))+' — Base de Grupos</h1><table><thead><tr><th>Código</th><th>Líder</th><th>Anfitrión</th><th>Sup. Sector</th><th>Ayuda Pastor</th><th>Pastor Zona</th><th>Pastor Distrito</th><th>Estado</th><th>Comentario</th></tr></thead><tbody>'+rows+'</tbody></table></body></html>';
+  var rows=_gruposFiltrados().map(function(g){return '<tr><td>'+esc(g['CodigoL'])+'</td><td><b>'+esc(g['NombreL'])+'</b></td><td>'+esc(g['Distrito']||'-')+'</td><td>'+esc(g['Zona']||'-')+'</td><td>'+esc(g['Area']||'-')+'</td><td>'+esc(g['Sector']||'-')+'</td><td>'+esc(g['Grupo']||'-')+'</td><td>'+esc(g['Anfitrion']||'-')+'</td><td>'+esc(g['SupSector']||'-')+'</td><td>'+esc(g['SupArea']||'-')+'</td><td>'+esc(g['AyudaPastor']||'-')+'</td><td>'+esc(g['PastorZona']||'-')+'</td><td>'+esc(g['PastorDistrito']||'-')+'</td><td>'+esc(g['Estado']||'Activo')+'</td><td>'+esc(g['CubiertoPor']||'-')+'</td><td>'+esc(g['Direccion']||'-')+'</td><td>'+esc(g['Observaciones']||'-')+'</td></tr>';}).join('');
+  var h='<!DOCTYPE html><html><head><meta charset="UTF-8"><style>@page{size:letter landscape;margin:0.4in}body{font-family:Arial;font-size:9px}h1{font-size:16px;margin-bottom:4px}table{width:100%;border-collapse:collapse;margin-top:8px}th{background:#1a3a5c;color:#fff;padding:5px;text-align:left}td{border:1px solid #d6dce8;padding:3px 5px}</style></head><body><h1>'+(esc((APP.config&&APP.config.nombre)||'Iglesia Restauracion'))+' — Base de Grupos ('+(_gruposFiltrados().length)+')</h1><table><thead><tr><th>Código</th><th>Líder</th><th>D</th><th>Z</th><th>Área</th><th>Sector</th><th>Grupo</th><th>Anfitrión</th><th>Sup. Sector</th><th>Sup. Área</th><th>Ayuda Pastor</th><th>Pastor Zona</th><th>Pastor Distrito</th><th>Estado</th><th>Cubierto por</th><th>Dirección</th><th>Comentario</th></tr></thead><tbody>'+rows+'</tbody></table></body></html>';
   abrirVentanaImpresion(h);
 }
 function renderHermTb(d){var tb=document.getElementById('hermTb');if(!tb)return;if(!d.length){tb.innerHTML='<tr><td colspan="11"><div class="empty-r"><p>Sin lideres</p></div></td></tr>';return;}tb.innerHTML=d.map(function(h){return '<tr><td><b style="font-family:monospace">'+esc(h['CodigoL'])+'</b></td><td><b>'+esc(h['NombreL'])+'</b>'+(h['Cubierto Por']?' <span style="font-size:10px;color:var(--tx3)">(cubierto por '+esc(h['Cubierto Por'])+')</span>':'')+'</td><td>'+esc(h['Distrito']||'')+'</td><td>'+esc(h['Zona']||'')+'</td><td>'+esc(h['Area']||'')+'</td><td>'+esc(h['Sector']||'')+'</td><td>'+esc(h['Grupo']||'')+'</td><td style="font-size:11px">'+esc(h['Sup SectorL']||'-')+'</td><td style="font-size:11px;color:var(--pr2);font-weight:700">'+esc(h['Pastor Zona']||'-')+'</td><td>'+_estadoGrupoBadge(h['Estado Grupo'])+'</td><td><div class="ab"><button class="ab-btn ab-ed" onclick="editHerm(\''+esc(h['ID'])+'\')"><i class="fas fa-edit"></i></button><button class="ab-btn ab-del" onclick="delHerm(\''+esc(h['ID'])+'\')"><i class="fas fa-trash"></i></button></div></td></tr>';}).join('');}
