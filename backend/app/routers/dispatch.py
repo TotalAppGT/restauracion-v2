@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import (
-    Usuario, Hermano, Reporte, Seguimiento,
+    Usuario, Hermano, Reporte, ReportePrueba, Seguimiento,
     Supervisor, Pastore, AyudaPastor, Contacto,
     Diezmo, Gasto, Inventario, Insumo, Privilegio,
     Cronograma, Bitacora, Configuracion, Envio, GeneradorReporte, Bautizo,
@@ -259,6 +259,16 @@ def _formulario_digital_activo(db):
     try:
         from app.models import Configuracion
         c = db.query(Configuracion).filter(Configuracion.clave == "formulario_digital_activo").first()
+        if c and c.valor is not None:
+            return str(c.valor).strip().lower() not in ("false", "no", "0", "off", "")
+    except: pass
+    return True
+
+def _modo_prueba_formulario(db):
+    """True si el formulario está en modo capacitación (datos a reportes_prueba)."""
+    try:
+        from app.models import Configuracion
+        c = db.query(Configuracion).filter(Configuracion.clave == "formulario_modo_prueba").first()
         if c and c.valor is not None:
             return str(c.valor).strip().lower() not in ("false", "no", "0", "off", "")
     except: pass
@@ -1202,6 +1212,91 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
             db.commit()
             return {"ok": True}
 
+        if action == "getFormularioModo":
+            prueba = _modo_prueba_formulario(db)
+            oficial = _formulario_digital_activo(db)
+            modo = "prueba" if prueba else ("oficial" if oficial else "apagado")
+            return {"ok": True, "modo": modo, "prueba": prueba, "oficial": oficial}
+
+        if action == "registrarReportePrueba":
+            from datetime import datetime as dt_full
+            if not _modo_prueba_formulario(db):
+                return {"ok": False, "msg": "El modo prueba/capacitación está desactivado"}
+            now_utc = dt_full.utcnow()
+            guate = now_utc - timedelta(hours=6)
+            today = guate.date()
+            codigo = str(payload.get("codigo", "")).strip()
+            herm = db.query(Hermano).filter(Hermano.codigo_lead == codigo).first()
+            hnos = int(payload.get("hermanos", 0) or 0)
+            amigos = int(payload.get("amigos", 0) or 0)
+            ninos = int(payload.get("ninos", 0) or 0)
+            martes = int(payload.get("martes", 0) or 0)
+            jueves = int(payload.get("jueves", 0) or 0)
+            domingo = int(payload.get("domingo", 0) or 0)
+            otros = int(payload.get("otros", 0) or 0)
+            of_ig = float(payload.get("ofrendaIglesia", 0) or 0)
+            of_bus = float(payload.get("ofrendaBus", 0) or 0)
+            seg_count = sum(1 for i in range(1, 11) if payload.get(f"nombre{i}", "") and str(payload.get(f"nombre{i}", "")).strip())
+            r = ReportePrueba(
+                codigo=codigo,
+                lider=herm.nombre if herm else codigo,
+                fecha=today,
+                distrito=herm.distrito if herm else "",
+                zona=herm.zona if herm else "",
+                area=herm.area if herm else "",
+                sector=herm.sector if herm else "",
+                grupo=herm.grupo if herm else "",
+                asistencia=hnos + amigos + ninos,
+                hnos=hnos, amigos=amigos, ninos=ninos,
+                ofrenda_iglesia=of_ig, ofrenda_bus=of_bus, ofrenda_total=of_ig + of_bus,
+                tipo_reporte=payload.get("tipoReunion", "Mixta (Reunión Regular)"),
+                hora_inicio=str(payload.get("horaInicio", "")),
+                hora_final=str(payload.get("horaFinal", "")),
+                martes=martes, jueves=jueves, domingo=domingo, otros=otros,
+                total_cultos=martes + jueves + domingo + otros,
+                seguimientos=seg_count,
+                pastor_zona=herm.pastor_zona if herm else "",
+                sup_sector=herm.sup_sector if herm else "",
+                sup_area=herm.sup_area if herm else "",
+                anfitrion=herm.anfitrion if herm else "",
+                payload_json=json.dumps(payload, ensure_ascii=False, default=str),
+            )
+            db.add(r)
+            db.commit()
+            return {"ok": True, "prueba": True}
+
+        if action == "getReportesPrueba":
+            if not user:
+                return {"ok": False, "msg": "No autorizado"}
+            rows = db.query(ReportePrueba).order_by(ReportePrueba.creado.desc(), ReportePrueba.id.desc()).limit(300).all()
+            data = [{
+                "ID": r.id, "Fecha": str(r.fecha) if r.fecha else "", "Codigo": r.codigo or "",
+                "Lider": r.lider or "", "Distrito": r.distrito or "", "Zona": r.zona or "",
+                "AGF": int(r.asistencia or 0), "Ofrenda": float(r.ofrenda_total or 0),
+                "Tipo": r.tipo_reporte or "", "Seguimientos": int(r.seguimientos or 0),
+                "Creado": r.creado.strftime("%d/%m/%Y %H:%M") if r.creado else ""
+            } for r in rows]
+            return {"ok": True, "data": data, "total": len(data), "ofrenda": round(sum(x["Ofrenda"] for x in data), 2)}
+
+        if action == "limpiarReportesPrueba":
+            if not user:
+                return {"ok": False, "msg": "No autorizado"}
+            n = db.query(ReportePrueba).delete()
+            db.commit()
+            return {"ok": True, "eliminados": int(n or 0)}
+
+        if action == "toggleModoPrueba":
+            if not user:
+                return {"ok": False, "msg": "No autorizado"}
+            nuevo = not _modo_prueba_formulario(db)
+            c = db.query(Configuracion).filter(Configuracion.clave == "formulario_modo_prueba").first()
+            if c:
+                c.valor = "True" if nuevo else "False"
+            else:
+                db.add(Configuracion(clave="formulario_modo_prueba", valor="True" if nuevo else "False"))
+            db.commit()
+            return {"ok": True, "activo": nuevo}
+
         if action == "getResumen":
             q = db.query(Reporte)
             if payload.get("desde"): q = q.filter(Reporte.fecha >= payload["desde"])
@@ -1225,7 +1320,7 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
             menuConfig = {}
             for m in ALL_MENU_IDS:
                 menuConfig[m] = configs.get(f"menu_mod_{m}", "SI") != "NO"
-            return {"ok": True, "ssId": configs.get("ssId",""), "nombre": configs.get("nombre","REDIL"), "formUrl": configs.get("formUrl",""), "formUrlPublic": configs.get("formUrlPublic",f"{_get_system_url()}/form"), "activo": True, "logo_url": configs.get("logo_url","https://i.postimg.cc/SsCZVFwp/Logo-Icono2.jpg"), "logoUrl": configs.get("logoUrl","https://i.postimg.cc/SsCZVFwp/Logo-Icono2.jpg"), "menuConfig": menuConfig, "ownerEmail": configs.get("ownerEmail","totalappgt@gmail.com"), "inactividadMinutos": int(configs.get("inactividadMinutos","60")), "metaGrupos": configs.get("metaGrupos","407"), "pastor_principal": configs.get("pastor_principal","PASTOR NELSON"), "meta_asistencia_adultos": configs.get("meta_asistencia_adultos","1950"), "meta_asistencia_ninos": configs.get("meta_asistencia_ninos","820"), "meta_ofrenda_grupo": configs.get("meta_ofrenda_grupo","15"), "formulario_digital_activo": configs.get("formulario_digital_activo","True"), "driveFolderId": configs.get("driveFolderId","1OHBSDIk7e1FOyC1tgkkAJoRb_nJh2CKM"), "botPdfFolderId": configs.get("botPdfFolderId",""), "pdf_id": configs.get("pdf_id",""), "gemini_api_key": configs.get("gemini_api_key",""), "openrouter_api_key": configs.get("openrouter_api_key",""), "deepseek_api_key": configs.get("deepseek_api_key",""), "telegram_token": configs.get("telegram_token", os.getenv("TELEGRAM_TOKEN", "")), "telegram_chat_id": configs.get("telegram_chat_id", os.getenv("TELEGRAM_CHAT_ID", "")),
+            return {"ok": True, "ssId": configs.get("ssId",""), "nombre": configs.get("nombre","REDIL"), "formUrl": configs.get("formUrl",""), "formUrlPublic": configs.get("formUrlPublic",f"{_get_system_url()}/form"), "activo": True, "logo_url": configs.get("logo_url","https://i.postimg.cc/SsCZVFwp/Logo-Icono2.jpg"), "logoUrl": configs.get("logoUrl","https://i.postimg.cc/SsCZVFwp/Logo-Icono2.jpg"), "menuConfig": menuConfig, "ownerEmail": configs.get("ownerEmail","totalappgt@gmail.com"), "inactividadMinutos": int(configs.get("inactividadMinutos","60")), "metaGrupos": configs.get("metaGrupos","407"), "pastor_principal": configs.get("pastor_principal","PASTOR NELSON"), "meta_asistencia_adultos": configs.get("meta_asistencia_adultos","1950"), "meta_asistencia_ninos": configs.get("meta_asistencia_ninos","820"), "meta_ofrenda_grupo": configs.get("meta_ofrenda_grupo","15"), "formulario_digital_activo": configs.get("formulario_digital_activo","True"), "formulario_modo_prueba": configs.get("formulario_modo_prueba","True"), "driveFolderId": configs.get("driveFolderId","1OHBSDIk7e1FOyC1tgkkAJoRb_nJh2CKM"), "botPdfFolderId": configs.get("botPdfFolderId",""), "pdf_id": configs.get("pdf_id",""), "gemini_api_key": configs.get("gemini_api_key",""), "openrouter_api_key": configs.get("openrouter_api_key",""), "deepseek_api_key": configs.get("deepseek_api_key",""), "telegram_token": configs.get("telegram_token", os.getenv("TELEGRAM_TOKEN", "")), "telegram_chat_id": configs.get("telegram_chat_id", os.getenv("TELEGRAM_CHAT_ID", "")),
             "firebaseApiKey": configs.get("firebaseApiKey", os.getenv("FIREBASE_API_KEY", "")),
             "firebaseAuthDomain": configs.get("firebaseAuthDomain", os.getenv("FIREBASE_AUTH_DOMAIN", "totalappgt-d15b9.firebaseapp.com")),
             "firebaseProjectId": configs.get("firebaseProjectId", os.getenv("FIREBASE_PROJECT_ID", "totalappgt-d15b9")),

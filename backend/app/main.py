@@ -324,6 +324,7 @@ def descargar_pdf(no_serie: str):
 @app.get("/form", response_class=HTMLResponse)
 async def form_redirect():
     activo = True
+    prueba = True
     try:
         from app.database import SessionLocal
         from app.models import Configuracion
@@ -332,14 +333,24 @@ async def form_redirect():
             c = db.query(Configuracion).filter(Configuracion.clave == "formulario_digital_activo").first()
             if c and c.valor is not None and str(c.valor).strip().lower() in ("false", "no", "0", "off"):
                 activo = False
+            c2 = db.query(Configuracion).filter(Configuracion.clave == "formulario_modo_prueba").first()
+            if c2 and c2.valor is not None and str(c2.valor).strip().lower() in ("false", "no", "0", "off"):
+                prueba = False
         finally:
             db.close()
     except Exception:
         pass
-    if not activo:
+    if not activo and not prueba:
         return HTMLResponse('<html><head><meta charset="UTF-8"></head><body style="font-family:Arial,sans-serif;text-align:center;padding:60px;color:#555"><div style="font-size:60px">📵</div><h1>Formulario desactivado</h1><p>El formulario digital está desactivado temporalmente.</p></body></html>')
+    modo = "prueba" if prueba else "oficial"
     with open("static/formulario_digital.html", "r", encoding="utf-8") as f:
-        return f.read()
+        html = f.read()
+    inject = "<script>window.__FORM_MODE__='%s';</script>" % modo
+    if "<!--FORM_MODE-->" in html:
+        html = html.replace("<!--FORM_MODE-->", inject)
+    else:
+        html = html.replace("</body>", inject + "</body>")
+    return HTMLResponse(html)
 
 # ── SCHEDULER DE NOTIFICACIONES ──
 import threading, time, json as json_mod

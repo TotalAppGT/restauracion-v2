@@ -1985,8 +1985,10 @@ function abrirVentanaImpresion(html){
 // ══════════════════════════════════════════════════════════
 function renderReporteDigital(el){
   var fActivo=!(APP.config&&APP.config.formulario_digital_activo&&String(APP.config.formulario_digital_activo).toLowerCase()==='false');
+  var pActivo=!(APP.config&&APP.config.formulario_modo_prueba&&String(APP.config.formulario_modo_prueba).toLowerCase()==='false');
   el.innerHTML=`<div class="mod-hdr"><h2><i class="fas fa-mobile-alt"></i> Reporte Digital</h2><div class="mod-acts">`
     +`<button id="btnFormToggle" class="btn btn-sm" style="${fActivo?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff'}" onclick="toggleFormularioDigital()"><i class="fas fa-power-off"></i> Formulario: ${fActivo?'ACTIVO':'DESACTIVADO'}</button>`
+    +`<button id="btnPruebaToggle" class="btn btn-sm" style="${pActivo?'background:#d97706;color:#fff':'background:#6b7280;color:#fff'}" onclick="toggleModoPrueba()"><i class="fas fa-flask"></i> Modo Prueba: ${pActivo?'ACTIVO':'OFF'}</button>`
     +`<button class="btn btn-ok btn-sm" onclick="newReporte()"><i class="fas fa-plus"></i> Nuevo Reporte</button></div></div>
   <div class="card" style="background:linear-gradient(135deg,var(--pr) 0%,var(--pr2) 100%);color:#fff;margin-bottom:14px">
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
@@ -2002,13 +2004,58 @@ function renderReporteDigital(el){
       </div>
     </div>
   </div>
+  <div class="card" style="border-left:4px solid #d97706">
+    <div class="ct"><i class="fas fa-flask"></i> Pruebas de Capacitación <span id="rdPruebaCount" style="font-size:11px;font-weight:700;color:#d97706;margin-left:6px"></span></div>
+    <p style="font-size:12px;color:var(--tx2);margin:0 0 10px">Datos de práctica: <b>NO son oficiales</b> y no afectan reportes, cuadre ni dashboard.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn btn-ol btn-sm" onclick="cargarReportesPrueba()"><i class="fas fa-sync"></i> Actualizar</button>
+      <button class="btn btn-er btn-sm" onclick="limpiarReportesPrueba()"><i class="fas fa-trash"></i> Limpiar pruebas</button>
+    </div>
+    <div id="rdPruebaList"><div class="empty-r"><i class="fas fa-flask"></i><p>Sin prácticas registradas</p></div></div>
+  </div>
   <div class="card"><div class="ct"><i class="fas fa-list"></i> Reportes Digitales (últimos 20)</div><div id="rdList"><div class="empty-r"><i class="fas fa-circle-notch fa-spin"></i></div></div></div>`;
+  cargarReportesPrueba();
   call('getFormUrl',{},(_, res)=>{if(res?.ok){APP.formUrlPublic=res.url;const d=document.getElementById('rdUrlDisp');if(d)d.textContent=res.url;const a=document.getElementById('rdAbrirBtn');if(a)a.href=res.url;}});
   call('getReportes',{},(_, d)=>{
     const el2=document.getElementById('rdList');if(!el2)return;
     const data=(Array.isArray(d)?d:[]).filter(function(r){return (r['Reporte']||(r['Tipo de Reporte']==='Reporte Digital'?'Digital':''))==='Digital';}).slice(-20).reverse();
     if(!data.length){el2.innerHTML=`<div class="empty-r"><i class="fas fa-mobile-alt"></i><p>Sin reportes digitales aún</p></div>`;return;}
     el2.innerHTML=`<div style="overflow-x:auto"><table style="min-width:1100px;width:100%"><thead><tr><th>Fecha</th><th>Código</th><th>Líder</th><th>AGF</th><th>Ofr.Total</th><th>Ofrenda Recibida</th><th>Acción</th></tr></thead><tbody>${data.map(r=>{const isPend=r['Ofrenda Recibida']==='Pendiente'||r['Ofrenda Recibida']==='';return `<tr style="${isPend?'background:#fff5f5':''}"><td>${fmtD(r['Fecha'])}</td><td><span class="bdg bb">${esc(r['Codigo'])}</span></td><td><b>${esc(r['Lider'])}</b></td><td>${r['Asistencia Grupo Familiar']||0}</td><td>${r['Ofrenda Total']||''}</td><td>${isPend?'<span class="bdg br">⚠ Pendiente</span>':`<span class="bdg bg">✓ Recibida</span>`}</td><td>${isPend?`<button class="btn btn-ok btn-sm" onclick="confirmarOfrendaRapido('${esc(r['ID'])}','${esc(r['Lider'])}')"><i class="fas fa-check-circle"></i> Marcar Recibida</button>`:'—'}</td></tr>`;}).join('')}</tbody></table></div>`;
+  });
+}
+function cargarReportesPrueba(){
+  call('getReportesPrueba',{},function(_,res){
+    var el=document.getElementById('rdPruebaList'); if(!el)return;
+    if(!res||!res.ok){el.innerHTML='<div class="empty-r">'+esc((res&&res.msg)||'Error')+'</div>';return;}
+    var d=res.data||[];
+    var c=document.getElementById('rdPruebaCount'); if(c)c.textContent='('+(res.total||0)+' · '+fmtQ(res.ofrenda||0)+')';
+    if(!d.length){el.innerHTML='<div class="empty-r"><i class="fas fa-flask"></i><p>Sin prácticas registradas</p></div>';return;}
+    el.innerHTML='<div style="overflow-x:auto"><table style="min-width:900px;width:100%"><thead><tr><th>Creado</th><th>Fecha</th><th>Código</th><th>Líder</th><th>D</th><th>Z</th><th>AGF</th><th>Ofrenda</th><th>Tipo</th></tr></thead><tbody>'
+      +d.map(function(r){return '<tr><td>'+esc(r.Creado)+'</td><td>'+fmtD(r.Fecha)+'</td><td><span class="bdg bb">'+esc(r.Codigo)+'</span></td><td><b>'+esc(r.Lider)+'</b></td><td>'+esc(r.Distrito)+'</td><td>'+esc(r.Zona)+'</td><td>'+r.AGF+'</td><td>'+fmtQ(r.Ofrenda)+'</td><td>'+esc(r.Tipo)+'</td></tr>';}).join('')
+      +'</tbody></table></div>';
+  });
+}
+function limpiarReportesPrueba(){
+  openModal('Limpiar pruebas de capacitación','<p style="font-size:14px;line-height:1.5">¿Eliminar <b>todas</b> las pruebas registradas?<br><span style="color:var(--tx2);font-size:12px">Esto NO afecta los reportes oficiales, el cuadre ni el dashboard.</span></p>','<button class="btn btn-ol" onclick="closeModal()">Cancelar</button><button class="btn btn-er" onclick="ejecutarLimpiarPrueba()"><i class="fas fa-trash"></i> Sí, limpiar</button>');
+}
+function ejecutarLimpiarPrueba(){
+  loading(true);
+  call('limpiarReportesPrueba',{},function(_,res){
+    loading(false);
+    if(res&&res.ok){closeModal();toast('Pruebas eliminadas: '+(res.eliminados||0),'ok');cargarReportesPrueba();}
+    else toast('Error: '+((res&&res.msg)||''),'er');
+  });
+}
+function toggleModoPrueba(){
+  loading(true);
+  call('toggleModoPrueba',{},function(_,res){
+    loading(false);
+    if(res&&res.ok){
+      if(APP.config)APP.config.formulario_modo_prueba=res.activo?'True':'False';
+      toast(res.activo?'Modo Prueba ACTIVADO: el formulario guardará en capacitación (no oficial)':'Modo Prueba DESACTIVADO','ok',4500);
+      var el=document.getElementById('mod_reporteDigital'); if(el)renderReporteDigital(el);
+      var el2=document.getElementById('mod_formulario'); if(el2)renderFormulario(el2);
+    } else toast('Error: '+((res&&res.msg)||''),'er');
   });
 }
 function toggleFormularioDigital(){
@@ -2045,8 +2092,10 @@ function copiarUrl(){
 }
 function renderFormulario(el){
   var fActivo=!(APP.config&&APP.config.formulario_digital_activo&&String(APP.config.formulario_digital_activo).toLowerCase()==='false');
+  var pActivo=!(APP.config&&APP.config.formulario_modo_prueba&&String(APP.config.formulario_modo_prueba).toLowerCase()==='false');
   el.innerHTML=`<div class="mod-hdr"><h2><i class="fas fa-clipboard-list"></i> Formulario Externo</h2><div class="mod-acts">`
     +`<button id="btnFormToggle2" class="btn btn-sm" style="${fActivo?'background:#16a34a;color:#fff':'background:#dc2626;color:#fff'}" onclick="toggleFormularioDigital()"><i class="fas fa-power-off"></i> Formulario: ${fActivo?'ACTIVO':'DESACTIVADO'}</button>`
+    +`<button id="btnPruebaToggle2" class="btn btn-sm" style="${pActivo?'background:#d97706;color:#fff':'background:#6b7280;color:#fff'}" onclick="toggleModoPrueba()"><i class="fas fa-flask"></i> Modo Prueba: ${pActivo?'ACTIVO':'OFF'}</button>`
     +`<button class="btn btn-ok btn-sm" onclick="copiarUrl()"><i class="fas fa-copy"></i> Copiar Link</button><a href="${APP.formUrlPublic||'#'}" target="_blank" class="btn btn-ol btn-sm"><i class="fas fa-external-link-alt"></i> Nueva pestaña</a></div></div>
   <div class="card" style="padding:0;overflow:hidden"><div id="formEmbed"><div class="empty-r"><i class="fas fa-circle-notch fa-spin"></i><p>Cargando formulario...</p></div></div></div>`;
   call('getFormHtml',{},function(_,res){

@@ -60,6 +60,41 @@ class Reporte(Base):
     seguimientos_count = Column(Integer, default=0)
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
 
+class ReportePrueba(Base):
+    """Reportes del formulario en modo capacitación: NO son oficiales."""
+    __tablename__ = "reportes_prueba"
+    id = Column(Integer, primary_key=True, index=True)
+    codigo = Column(String(50), index=True)
+    lider = Column(String(200))
+    fecha = Column(Date)
+    distrito = Column(String(10))
+    zona = Column(String(10))
+    area = Column(String(10))
+    sector = Column(String(10))
+    grupo = Column(String(10))
+    asistencia = Column(Integer, default=0)
+    hnos = Column(Integer, default=0)
+    amigos = Column(Integer, default=0)
+    ninos = Column(Integer, default=0)
+    ofrenda_iglesia = Column(Numeric(12, 2), default=0)
+    ofrenda_bus = Column(Numeric(12, 2), default=0)
+    ofrenda_total = Column(Numeric(12, 2), default=0)
+    tipo_reporte = Column(String(100))
+    hora_inicio = Column(String(10), default="")
+    hora_final = Column(String(10), default="")
+    martes = Column(Integer, default=0)
+    jueves = Column(Integer, default=0)
+    domingo = Column(Integer, default=0)
+    otros = Column(Integer, default=0)
+    total_cultos = Column(Integer, default=0)
+    seguimientos = Column(Integer, default=0)
+    pastor_zona = Column(String(200), default="")
+    sup_sector = Column(String(200), default="")
+    sup_area = Column(String(200), default="")
+    anfitrion = Column(String(200), default="")
+    payload_json = Column(Text, default="")
+    creado = Column(DateTime, default=datetime.datetime.utcnow)
+
 class Seguimiento(Base):
     __tablename__ = "seguimientos"
     id = Column(Integer, primary_key=True, index=True)

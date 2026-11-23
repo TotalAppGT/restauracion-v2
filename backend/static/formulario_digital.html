@@ -571,7 +571,8 @@ function enviar(e){
   _lastData.nombre10=document.getElementById('nombre10')?.value||'';
   _lastData.tipo10=document.getElementById('tipo10')?.value||'';
 
-  call('registrarReporteDigital',_lastData,function(err,res){
+  var _accionForm=(window.__FORM_MODE__==='prueba')?'registrarReportePrueba':'registrarReporteDigital';
+  call(_accionForm,_lastData,function(err,res){
     btn.disabled=false;spinner.style.display='none';btnTxt.textContent='📤 ENVIAR REPORTE';
     if(err){notify('Error de conexión: '+err.message,'er');return;}
     if(res&&res.ok){
@@ -585,6 +586,13 @@ function enviar(e){
 }
 
 function mostrarExito(){
+  var _esPrueba=(window.__FORM_MODE__==='prueba');
+  if(_esPrueba){
+    var h=document.querySelector('#success .success-hdr h2'); if(h)h.textContent='¡Práctica enviada!';
+    var p=document.querySelector('#success .success-hdr p'); if(p)p.textContent='Tus datos de práctica fueron guardados en modo capacitación. NO son oficiales.';
+    var ic=document.querySelector('#success .success-ico'); if(ic)ic.textContent='🧪';
+    var ab=document.querySelector('#success .alert-box'); if(ab)ab.style.display='none';
+  }
   document.getElementById('success').style.display='block';
   const agf=(parseInt(_lastData.hermanos)||0)+(parseInt(_lastData.amigos)||0)+(parseInt(_lastData.ninos)||0);
   const cultos=(parseInt(_lastData.martes)||0)+(parseInt(_lastData.jueves)||0)+(parseInt(_lastData.domingo)||0)+(parseInt(_lastData.otros)||0);
@@ -602,12 +610,21 @@ function mostrarExito(){
     {l:'Ofr. Bus',v:'Q '+parseFloat(_lastData.ofrendaBus||0).toFixed(2)},
     {l:'Ofrenda Total',v:'Q '+ofTot.toFixed(2)},
     {l:'Seguimientos',v:segs},
-    {l:'Estado Ofrenda',v:'⏳ Pendiente'},
+    {l:'Estado',v:_esPrueba?'🧪 Prueba (no oficial)':'⏳ Ofrenda pendiente'},
   ];
   const rg=document.getElementById('resGrid');
-  if(rg)rg.innerHTML=items.map(i=>`<div class="resumen-item"><div class="r-lbl">${i.l}</div><div class="r-val" style="${i.l==='Estado Ofrenda'?'color:#856404':''}">${i.v}</div></div>`).join('');
+  if(rg)rg.innerHTML=items.map(i=>`<div class="resumen-item"><div class="r-lbl">${i.l}</div><div class="r-val" style="${i.l==='Estado'?'color:#856404':''}">${i.v}</div></div>`).join('');
   document.getElementById('success').scrollIntoView({behavior:'smooth'});
 }
+(function(){
+  if(window.__FORM_MODE__!=='prueba') return;
+  var b=document.createElement('div');
+  b.id='modoPruebaBanner';
+  b.style.cssText='position:sticky;top:0;z-index:99999;background:linear-gradient(135deg,#b45309,#d97706);color:#fff;padding:10px 14px;text-align:center;font-size:13px;font-weight:800;box-shadow:0 2px 10px rgba(0,0,0,.25);line-height:1.35';
+  b.innerHTML='🧪 MODO PRUEBA / CAPACITACIÓN<br><span style="font-weight:600;font-size:11px;opacity:.95">Estos datos NO son oficiales. Puedes practicar con confianza.</span>';
+  document.body.insertBefore(b, document.body.firstChild);
+})();
 </script>
+<!--FORM_MODE-->
 </body>
 </html>
