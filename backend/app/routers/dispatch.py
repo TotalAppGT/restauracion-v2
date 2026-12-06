@@ -1130,7 +1130,15 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
             if isinstance(final_fecha, str):
                 try: final_fecha = datetime.strptime(final_fecha, "%Y-%m-%d").date()
                 except: final_fecha = None
-            if origen != "digital" and final_code and final_fecha:
+            same_slot = False
+            if item_obj and item_obj.fecha and final_fecha:
+                try:
+                    orig_week = item_obj.fecha - timedelta(days=item_obj.fecha.weekday())
+                    final_week = final_fecha - timedelta(days=final_fecha.weekday())
+                    same_slot = (_norm_code(item_obj.codigo) == final_code and orig_week == final_week)
+                except Exception:
+                    same_slot = False
+            if (not same_slot) and origen != "digital" and final_code and final_fecha:
                 ini = final_fecha - timedelta(days=final_fecha.weekday())
                 fin = ini + timedelta(days=6)
                 dq = db.query(Reporte).filter(
