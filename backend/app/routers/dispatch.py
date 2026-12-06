@@ -1059,6 +1059,49 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
                             "Reporte": r.reporte_origen or ""})
             return out
 
+        if action == "verificarReporteSemanal":
+            if not user:
+                return {"ok": False, "msg": "No autorizado"}
+            codigo = _norm_code(payload.get("codigo"))
+            if not codigo:
+                return {"ok": True, "existe": False}
+            fecha_txt = str(payload.get("fecha") or "").strip()
+            try:
+                d = datetime.strptime(fecha_txt, "%Y-%m-%d").date() if fecha_txt else datetime.now().date()
+            except Exception:
+                d = datetime.now().date()
+            ini = d - timedelta(days=d.weekday())
+            fin = ini + timedelta(days=6)
+            item_id = payload.get("id")
+            q = db.query(Reporte).filter(
+                func.upper(func.trim(Reporte.codigo)) == codigo,
+                Reporte.fecha >= ini, Reporte.fecha <= fin
+            )
+            if item_id:
+                try: q = q.filter(Reporte.id != int(item_id))
+                except: pass
+            rep = q.order_by(Reporte.fecha.desc(), Reporte.id.desc()).first()
+            out = {"ok": True, "existe": bool(rep), "semana": "%s al %s" % (ini.strftime("%d/%m"), fin.strftime("%d/%m/%Y"))}
+            if rep:
+                out["reporte"] = {"id": rep.id, "codigo": rep.codigo, "lider": rep.lider, "fecha": str(rep.fecha),
+                                  "origen": rep.reporte_origen, "ofrenda": float(rep.ofrenda_total or 0)}
+            nome = str(payload.get("nombre") or "").strip()
+            if nome:
+                hq = db.query(Reporte).filter(
+                    func.lower(func.trim(Reporte.lider)) == nome.lower(),
+                    Reporte.fecha >= ini, Reporte.fecha <= fin
+                )
+                if item_id:
+                    try: hq = hq.filter(Reporte.id != int(item_id))
+                    except: pass
+                homs = []
+                for x in hq.all():
+                    if _norm_code(x.codigo) != codigo:
+                        homs.append({"codigo": x.codigo, "lider": x.lider, "fecha": str(x.fecha)})
+                if homs:
+                    out["homonimos"] = homs
+            return out
+
         if action == "saveReporte":
             if not _puede_editar_reportes(user):
                 return {"ok": False, "msg": "No tienes permiso para editar reportes. Pídele al administrador que active 'Puede editar'."}
@@ -1075,10 +1118,34 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
             else:
                 data["reporte_origen"] = "Fisico"
                 data["ofrenda_recibida"] = "Recibida"
+            item_obj = None
             if item_id:
-                obj = db.query(Reporte).filter(Reporte.id == int(item_id)).first()
-                if not obj: return {"ok": False, "msg": "Reporte no encontrado"}
-                for key, val in data.items(): setattr(obj, key, val)
+                item_obj = db.query(Reporte).filter(Reporte.id == int(item_id)).first()
+                if not item_obj:
+                    return {"ok": False, "msg": "Reporte no encontrado"}
+            # Candado semanal anti-duplicados: un grupo solo puede tener un reporte
+            # físico/nuevo por semana. El digital no se bloquea aquí.
+            final_code = _norm_code(data.get("codigo") or (item_obj.codigo if item_obj else ""))
+            final_fecha = data.get("fecha") or (item_obj.fecha if item_obj else None)
+            if isinstance(final_fecha, str):
+                try: final_fecha = datetime.strptime(final_fecha, "%Y-%m-%d").date()
+                except: final_fecha = None
+            if origen != "digital" and final_code and final_fecha:
+                ini = final_fecha - timedelta(days=final_fecha.weekday())
+                fin = ini + timedelta(days=6)
+                dq = db.query(Reporte).filter(
+                    func.upper(func.trim(Reporte.codigo)) == final_code,
+                    Reporte.fecha >= ini, Reporte.fecha <= fin
+                )
+                if item_obj:
+                    dq = dq.filter(Reporte.id != item_obj.id)
+                dup = dq.order_by(Reporte.fecha.desc(), Reporte.id.desc()).first()
+                if dup:
+                    return {"ok": False, "existe": True,
+                            "msg": "Reporte ya ingresado esta semana: %s (%s) el %s. No se permite duplicar." % (dup.lider or "", dup.codigo or final_code, dup.fecha),
+                            "reporte": {"id": dup.id, "codigo": dup.codigo, "lider": dup.lider, "fecha": str(dup.fecha), "origen": dup.reporte_origen}}
+            if item_id:
+                for key, val in data.items(): setattr(item_obj, key, val)
             else:
                 obj = Reporte(**data)
                 db.add(obj)

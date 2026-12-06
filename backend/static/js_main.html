@@ -1669,6 +1669,7 @@ function repForm(r){
   }
   segsHTML += '</div>';
   _segRepCount = initialSeg;  return `<div class="fg2">
+  <input type="hidden" id="rf_id" value="${esc(r['ID']||'')}">
   <div class="full"><div class="sect-title"><i class="fas fa-search"></i> Búsqueda por Código de Líder</div></div>
   <div class="fgg full"><label>Código de Líder <span class="req">*</span></label>
     <div class="cod-row" style="display:flex;gap:6px;flex-wrap:wrap">
@@ -1680,6 +1681,7 @@ function repForm(r){
       <button type="button" class="btn btn-pr btn-sm" onclick="buscarLider(g('rf_codigo')||g('rf_codigo_input'))"><i class="fas fa-search"></i> Buscar</button>
     </div>
     <div class="cod-status" id="codStatus"></div></div>
+  <div class="full" id="rf_dupWarn" style="display:none"></div>
   <div class="full"><div class="sect-title"><i class="fas fa-user-tie"></i> Info del Líder (auto-completado)</div></div>
   <div class="fgg"><label>Líder</label><input class="fc" id="rf_lider" value="${esc(r['Lider']||'')}" readonly></div>
   <div class="fgg"><label>Sup. Sector</label><input class="fc" id="rf_supSector" value="${esc(r['Sup Sector']||'')}" readonly></div>
@@ -1688,7 +1690,7 @@ function repForm(r){
   <div class="fgg"><label>Anfitrión</label><input class="fc" id="rf_anfitrion" value="${esc(r['Anfitrion']||'')}"></div>
   <div class="fgg full"><label>Dirección</label><input class="fc" id="rf_dir" value="${esc(r['Direccion']||'')}"></div>
   <div class="full"><div class="sect-title"><i class="fas fa-calendar-alt"></i> Datos de la Reunión</div></div>
-  <div class="fgg"><label>Fecha <span class="req">*</span></label><input class="fc" type="date" id="rf_fecha" value="${r['Fecha']||today()}"></div>
+  <div class="fgg"><label>Fecha <span class="req">*</span></label><input class="fc" type="date" id="rf_fecha" value="${r['Fecha']||today()}" onchange="verificarReporteSemanalForm()"></div>
   <div class="fgg"><label>Hora Inicio</label><input class="fc" type="time" id="rf_hInicio" value="${r['Hora Inicio']||'19:00'}"></div>
   <div class="fgg"><label>Hora Final</label><input class="fc" type="time" id="rf_hFinal" value="${r['Hora Final']||'20:30'}"></div>
   <div class="fgg"><label>Tipo de Reunión</label><select class="fc" id="rf_tipo">${tReu.map(t=>`<option ${r['Tipo de Reporte']===t?'selected':''}>${t}</option>`).join('')}</select></div>
@@ -1783,12 +1785,41 @@ function buscarLider(codigo){
       var el=document.getElementById(id);
       if(el)el.value=val||'';
     });
+    verificarReporteSemanalForm();
   };
   if(h){fill(h);return;}
   // Si no está en local, buscar en el servidor
   call('getHermanoByCodigo',{codigo:codigo},function(_,res){
     if(res&&res.ok&&res.data)fill(res.data);
     else if(st){st.className='cod-status cod-err';st.innerHTML='<i class="fas fa-times-circle"></i> Código no encontrado';}
+  });
+}
+function setRepSaveDisabled(dis){
+  var foot=document.getElementById('modalFoot');if(!foot)return;
+  var btn=foot.querySelector('.btn-pr');if(btn){btn.disabled=!!dis;btn.style.opacity=dis?'.5':'1';btn.style.cursor=dis?'not-allowed':'pointer';}
+}
+function verificarReporteSemanalForm(){
+  var warn=document.getElementById('rf_dupWarn');
+  var cod=g('rf_codigo'), fecha=g('rf_fecha'), id=g('rf_id');
+  if(!warn)return;
+  if(!cod||!fecha){warn.style.display='none';setRepSaveDisabled(false);return;}
+  call('verificarReporteSemanal',{codigo:cod,fecha:fecha,id:id||'',nombre:g('rf_lider')},function(_,res){
+    if(!res||!res.ok)return;
+    if(res.existe){
+      var r=res.reporte||{};
+      warn.style.display='block';
+      warn.style.background='#fdecea';warn.style.border='1px solid #e74c3c';warn.style.borderRadius='10px';warn.style.padding='12px 14px';warn.style.color='#c0392b';warn.style.fontSize='13px';warn.style.fontWeight='700';
+      warn.innerHTML='<i class="fas fa-ban"></i> Reporte ya ingresado esta semana:<br><b>'+esc(r.lider||'')+'</b> ('+esc(r.codigo||cod)+') — '+fmtD(r.fecha)+'<br><span style="font-weight:600;font-size:12px">No se puede duplicar. Edita el reporte existente si necesitas corregirlo.</span>'+(res.semana?'<br><span style="font-weight:500;font-size:11px">Semana: '+esc(res.semana)+'</span>':'');
+      setRepSaveDisabled(true);
+    }else{
+      warn.style.display='block';
+      warn.style.background='#e8f8ef';warn.style.border='1px solid #27ae60';warn.style.borderRadius='10px';warn.style.padding='10px 14px';warn.style.color='#1e8449';warn.style.fontSize='12px';warn.style.fontWeight='700';
+      warn.innerHTML='<i class="fas fa-check-circle"></i> Disponible: no hay reporte de este grupo en la semana.';
+      setRepSaveDisabled(false);
+      if(res.homonimos&&res.homonimos.length){
+        warn.innerHTML+='<div style="margin-top:6px;color:#b9770e;font-weight:600"><i class="fas fa-exclamation-triangle"></i> Ojo: hay otro reporte con el mismo nombre y código distinto: '+res.homonimos.map(function(h){return esc(h.codigo)+' ('+fmtD(h.fecha)+')';}).join(', ')+'. Verifica que no sea el mismo líder.</div>';
+      }
+    }
   });
 }
 function calcAsist(){const h=num(g('rf_hnos')),a=num(g('rf_amigos')),n=num(g('rf_ninos'));const el=document.getElementById('rf_agf');if(el)el.value=h+a+n;}
