@@ -6289,14 +6289,23 @@ var _cuadreMetaTotals=null;
 var _cuaFiltros={dist:[],zona:[],pastor:[],estado:[]};
 var _cuaNone='__none__';
 function _cuaCap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
+function _pnorm(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();}
+function _pastorLabels(){
+  var counts={}, out={};
+  (_cuadreData||[]).forEach(function(r){
+    var raw=String(r.pastorZona||'S/P').trim()||'S/P';
+    var k=_pnorm(raw); counts[k]=(counts[k]||0)+1;
+    if(!out[k]||counts[k]>out[k].n)out[k]={label:raw,n:counts[k]};
+  });
+  return out;
+}
 function _cuaSelActive(kind){var s=_cuaFiltros[kind]||[];return (s.length&&s[0]===_cuaNone)?[]:s;}
 function _cuaSelNone(kind){var s=_cuaFiltros[kind]||[];return s.length>0&&s[0]===_cuaNone;}
 function _cuaMsOptions(kind){
   if(kind==='estado')return [{v:'entregaron',label:'✓ Ofrenda Recibida'},{v:'pendienteEntrega',label:'📝 Pendiente Entrega'},{v:'pendientes',label:'⏳ Sin Reporte'}];
   if(kind==='pastor'){
-    var pv=[...new Set((_cuadreData||[]).map(function(r){return String(r.pastorZona||'S/P').trim()||'S/P';}))];
-    pv.sort(function(a,b){return a.localeCompare(b);});
-    return pv.map(function(v){return {v:v,label:v};});
+    var pl=_pastorLabels();
+    return Object.keys(pl).sort(function(a,b){return pl[a].label.localeCompare(pl[b].label);}).map(function(k){return {v:k,label:pl[k].label};});
   }
   var key=kind==='dist'?'distrito':'zona';
   var vals=[...new Set((_cuadreData||[]).map(function(r){return String(r[key]||'?').trim()||'?';}))];
@@ -6307,11 +6316,11 @@ function _cuaMsLabel(kind,opts,sel){
   var name=kind==='dist'?'Distrito':kind==='zona'?'Zona':kind==='pastor'?'Pastor':'Estado';
   if(_cuaSelNone(kind))return name+': Ninguno';
   if(!sel.length||sel.length>=opts.length)return name+': '+(kind==='zona'?'Todas':'Todos');
-  var lbl=function(v){
-    if(kind==='estado'){var m={entregaron:'Ofrenda Recibida',pendienteEntrega:'Pendiente Entrega',pendientes:'Sin Reporte'};return m[v]||v;}
+  var nameOf=function(v){
+    if(kind==='estado'||kind==='pastor'){for(var i=0;i<opts.length;i++){if(opts[i].v===v)return opts[i].label;}}
     return v;
   };
-  if(sel.length<=2)return name+': '+sel.map(lbl).join(', ');
+  if(sel.length<=2)return name+': '+sel.map(nameOf).join(', ');
   return name+': '+sel.length+' seleccionados';
 }
 function cuaToggleMs(id){
@@ -6503,11 +6512,11 @@ function renderCuadreResumen(data){
   el.innerHTML=note+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+cards+'</div>'+tbl;
 }
 function _cuadrePastoresData(data){
-  var map={};
+  var map={}, labels=_pastorLabels();
   (data||[]).forEach(function(r){
-    var p=String(r.pastorZona||'S/P').trim()||'S/P';
-    if(!map[p])map[p]={pastor:p,grupos:0,rec:0,pen:0,tot:0};
-    var x=map[p]; x.grupos++;
+    var k=_pnorm(r.pastorZona||'S/P');
+    if(!map[k])map[k]={pastor:(labels[k]||{label:'S/P'}).label,grupos:0,rec:0,pen:0,tot:0};
+    var x=map[k]; x.grupos++;
     x.rec+=Number(r.ofrendaRecibidaAmt||0);
     x.pen+=Number(r.ofrendaPendienteAmt||0);
     x.tot+=Number(r.ofrendaTotal||0);
@@ -6547,7 +6556,7 @@ function renderCuadreMeta(){
     (dg.zonas||[]).forEach(function(zg){
       if(zNone||pNone)return;
       if(zAct.length&&zAct.indexOf(String(zg.zona))<0)return;
-      if(pAct.length&&pAct.indexOf(String(zg.pastor||'S/P').trim())<0)return;
+      if(pAct.length&&pAct.indexOf(_pnorm(zg.pastor||'S/P'))<0)return;
       var meta=Number(zg.meta||0),act=Number(zg.actual||0),ava=Number(zg.avance||0);
       gGru+=Number(zg.totalLideres||0);gMeta+=meta;gAct+=act;gAva+=ava;
       var col=ava>=0?'color:#059669;':'color:#dc2626;';
@@ -6567,7 +6576,7 @@ function filtrarCuadre(q){
   if(q)data=data.filter(function(r){return (r.nombre||'').toLowerCase().includes(q.toLowerCase())||(r.codigo||'').includes(q);});
   if(dAct.length)data=data.filter(function(r){return dAct.indexOf(String(r.distrito||'').trim())>=0;});
   if(zAct.length)data=data.filter(function(r){return zAct.indexOf(String(r.zona||'').trim())>=0;});
-  if(pAct.length)data=data.filter(function(r){return pAct.indexOf(String(r.pastorZona||'S/P').trim())>=0;});
+  if(pAct.length)data=data.filter(function(r){return pAct.indexOf(_pnorm(r.pastorZona||'S/P'))>=0;});
   if(eAct.length)data=data.filter(function(r){
     var est=!r.tieneReporte?'pendientes':(((Number(r.ofrendaPendienteAmt||0)>0.0001)||!r.ofrendaRecibida)?'pendienteEntrega':'entregaron');
     return eAct.indexOf(est)>=0;
@@ -6694,7 +6703,7 @@ function exportCuadreExcel(){
     (dg.zonas||[]).forEach(function(zg){
       if(zMetaNone)return;
       if(zMetaAct.length&&zMetaAct.indexOf(String(zg.zona))<0)return;
-      if(pMetaAct.length&&pMetaAct.indexOf(String(zg.pastor||'S/P').trim())<0)return;
+      if(pMetaAct.length&&pMetaAct.indexOf(_pnorm(zg.pastor||'S/P'))<0)return;
       var m=Number(zg.meta||0),a=Number(zg.actual||0),av=Number(zg.avance||0);
       gGru+=Number(zg.totalLideres||0);gMeta+=m;gAct+=a;gAva+=av;
       var row=_mk({d:dg.distrito,pz:zg.pastor||('Zona '+zg.zona)});
@@ -6719,7 +6728,7 @@ function _cuadreMetaHTML(){
     (dg.zonas||[]).forEach(function(zg){
       if(zNone||pNone)return;
       if(zFilter.length&&zFilter.indexOf(String(zg.zona))<0)return;
-      if(pFilter.length&&pFilter.indexOf(String(zg.pastor||'S/P').trim())<0)return;
+      if(pFilter.length&&pFilter.indexOf(_pnorm(zg.pastor||'S/P'))<0)return;
       var m=Number(zg.meta||0),a=Number(zg.actual||0),av=Number(zg.avance||0);
       dGru+=Number(zg.totalLideres||0);dMeta+=m;dAct+=a;dAva+=av;
       zr+='<tr><td style="text-align:left">'+esc(zg.pastor||('Zona '+zg.zona))+'</td><td>'+zg.totalLideres+'</td><td style="text-align:right">'+fmtQ(m)+'</td><td style="text-align:right">'+fmtQ(a)+'</td><td style="text-align:right;font-weight:800;'+(av>=0?'color:#059669':'color:#dc2626')+'">'+fmtQ(av)+'</td></tr>';
@@ -6828,7 +6837,7 @@ function _cuadreNoRealizadosData(){
     if(r.tieneReporte)return false;
     if(dAct.length&&dAct.indexOf(String(r.distrito||'').trim())<0)return false;
     if(zAct.length&&zAct.indexOf(String(r.zona||'').trim())<0)return false;
-    if(pAct.length&&pAct.indexOf(String(r.pastorZona||'S/P').trim())<0)return false;
+    if(pAct.length&&pAct.indexOf(_pnorm(r.pastorZona||'S/P'))<0)return false;
     if(q&&!((r.nombre||'').toLowerCase().includes(q)||(r.codigo||'').includes(q)))return false;
     return true;
   });
