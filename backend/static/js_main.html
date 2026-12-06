@@ -1785,6 +1785,9 @@ function buscarLider(codigo){
       var el=document.getElementById(id);
       if(el)el.value=val||'';
     });
+    var csel=document.getElementById('rf_codigo');
+    var cc=hd['CodigoL']||hd['Codigo']||'';
+    if(csel&&cc)csel.value=cc;
     verificarReporteSemanalForm();
   };
   if(h){fill(h);return;}
@@ -1800,7 +1803,7 @@ function setRepSaveDisabled(dis){
 }
 function verificarReporteSemanalForm(){
   var warn=document.getElementById('rf_dupWarn');
-  var cod=g('rf_codigo'), fecha=g('rf_fecha'), id=g('rf_id');
+  var cod=g('rf_codigo')||g('rf_codigo_input'), fecha=g('rf_fecha'), id=g('rf_id');
   if(!warn)return;
   if(!cod||!fecha){warn.style.display='none';setRepSaveDisabled(false);return;}
   call('verificarReporteSemanal',{codigo:cod,fecha:fecha,id:id||'',nombre:g('rf_lider')},function(_,res){
