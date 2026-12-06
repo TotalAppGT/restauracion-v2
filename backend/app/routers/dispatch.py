@@ -306,25 +306,10 @@ def _ofrenda_amt(r):
     return round(v, 2)
 
 def _dedup_reportes(reportes):
-    """Un reporte efectivo por grupo y fecha: evita que varios digitadores
-    dupliquen la ofrenda del mismo grupo. Prefiere el marcado como 'Recibida'
-    y, entre iguales, el más reciente (mayor id)."""
-    best = {}
-    order = []
-    for r in reportes:
-        code = _norm_code(getattr(r, "codigo", ""))
-        name = _norm_code(getattr(r, "lider", ""))
-        key = (code or ("L:" + name), getattr(r, "fecha", None))
-        cur = best.get(key)
-        if cur is None:
-            best[key] = r
-            order.append(key)
-        else:
-            if _recibida(r) and not _recibida(cur):
-                best[key] = r
-            elif _recibida(r) == _recibida(cur) and int(getattr(r, "id", 0) or 0) > int(getattr(cur, "id", 0) or 0):
-                best[key] = r
-    return [best[k] for k in order]
+    """Compatibilidad: los reportes físicos son ACUMULATIVOS (se suman) y los
+    digitales se filtran por estado al calcular 'recibida'. No se descarta
+    ningún reporte, para que el cuadre coincida con el dinero físico."""
+    return list(reportes)
 
 def _meta_por_pastor_zona(db, desde, hasta):
     """Meta de ofrenda por pastor de zona (Q X grupo). Devuelve (filas, total, meta_of)."""
