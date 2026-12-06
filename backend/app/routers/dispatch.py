@@ -521,7 +521,7 @@ PRIVILEGIO_MAP = {"ID": "id", "Hermano": "nombre", "Area": "area", "CodigoL": "c
 CRONOGRAMA_MAP = {"ID": "id", "Hermano": "hermano", "Area": "area", "Servicio": "servicio", "Privilegio": "privilegio", "Lunes": "lunes", "Jueves": "jueves", "Domingo_Mañana": "domingo_manana", "Domingo_Tarde": "domingo_tarde", "FechaAsignacion": "fecha_asignacion", "Observaciones": "observaciones", "Activo": "activo"}
 BITACORA_MAP = {"ID": "id", "FechaHora": "fecha", "Usuario": "usuario", "Email": "email", "Rol": "rol", "Accion": "accion", "Detalles": "detalle"}
 ENVIO_MAP = {"ID": "id", "IDEnvio": "id_envio", "Fecha Hora": "fecha_hora", "Asunto Correo": "asunto_correo", "Cuerpo Mensaje": "cuerpo_mensaje", "Archivos a Enviar": "archivos_a_enviar", "Destinatarios": "destinatarios", "Estado": "estado", "Rutas Reales PDF": "rutas_reales_pdf"}
-USUARIO_MAP = {"ID": "id", "Nombre": "nombre", "Email": "email", "Rol": "rol", "Activo": "activo", "MenuPermitido": "menu_permitido", "PuedeVerBitacora": "puede_ver_bitacora"}
+USUARIO_MAP = {"ID": "id", "Nombre": "nombre", "Email": "email", "Rol": "rol", "Activo": "activo", "MenuPermitido": "menu_permitido", "PuedeVerBitacora": "puede_ver_bitacora", "PuedeEditar": "puede_editar"}
 GENERADOR_MAP = {"ID": "id", "ID_Reporte": "id_reporte", "Fecha Inicio": "fecha_inicio", "Fecha Fin": "fecha_fin", "Total Ofrenda": "total_ofrenda", "Total Asistencia": "total_asistencia", "Titulo de Reporte": "titulo_reporte", "Archivo Generado": "archivo_generado", "No Serie": "no_serie", "Mes Reporte": "mes_reporte", "Ano Reporte": "ano_reporte", "Filtro Lider": "filtro_lider", "Filtro Sup Sector": "filtro_sup_sector", "Filtro Sup Area": "filtro_sup_area", "Filtro Pastor Zona": "filtro_pastor_zona", "Filtro Distrito": "filtro_distrito", "Filtro Zona": "filtro_zona"}
 BAUTIZO_MAP = {"ID": "id", "Fecha": "fecha", "Nombre": "nombre", "Edad": "edad", "Telefono": "telefono", "Direccion": "direccion", "PastorOficiante": "pastor_oficiante", "Lugar": "lugar", "Observaciones": "observaciones", "Activo": "activo"}
 REPORTE_MAP = {"ID": "id", "Codigo": "codigo", "Lider": "lider", "Fecha": "fecha", "Distrito": "distrito", "Zona": "zona", "Area": "area", "Sector": "sector", "Grupo": "grupo", "Sup Sector": "sup_sector", "Sup Area": "sup_area", "Pastor Zona": "pastor_zona", "Anfitrion": "anfitrion", "Direccion": "direccion", "Hora Inicio": "hora_inicio", "Hora Final": "hora_final", "Hnos": "hnos", "Amigos": "amigos", "Niños": "ninos", "Asistencia Grupo Familiar": "asistencia", "Ofrenda Iglesia": "ofrenda_iglesia", "Ofrenda Bus": "ofrenda_bus", "Ofrenda Total": "ofrenda_total", "Ofrenda Recibida": "ofrenda_recibida", "Tipo de Reporte": "tipo_reporte", "Reporte": "reporte_origen", "Martes": "martes", "Jueves": "jueves", "Domingo": "domingo", "Otros": "otros", "Total": "total_cultos"}
@@ -563,7 +563,17 @@ def make_user_response(u):
     else:
         menu = list(ROL_DEFAULT_MENU.get(gas_role, ROL_DEFAULT_MENU['Solo Lectura']))
     
-    return {"id": u.id, "nombre": u.nombre, "email": u.email, "rol": gas_role, "menu": menu, "isPropietario": u.rol == "propietario", "puedeVerBitacora": u.puede_ver_bitacora if hasattr(u, 'puede_ver_bitacora') else True, "PuedeEditar": "SI" if rol_lower in ("propietario", "admin") else "NO", "inactMin": 60}
+    # El propietario siempre puede editar (evita autobloqueo). El resto respeta su casilla.
+    puede_editar = True if rol_lower == "propietario" else (getattr(u, "puede_editar", True) is not False)
+    return {"id": u.id, "nombre": u.nombre, "email": u.email, "rol": gas_role, "menu": menu, "isPropietario": u.rol == "propietario", "puedeVerBitacora": u.puede_ver_bitacora if hasattr(u, 'puede_ver_bitacora') else True, "PuedeEditar": "SI" if puede_editar else "NO", "inactMin": 60}
+
+def _puede_editar_reportes(u):
+    """Permiso efectivo de edición de reportes. Propietario siempre puede."""
+    if not u:
+        return False
+    if str(u.rol or "").lower().strip() == "propietario":
+        return True
+    return getattr(u, "puede_editar", True) is not False
 
 def gas_to_db(gas_key, field_map):
     return field_map.get(gas_key)
@@ -1065,6 +1075,8 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
             return out
 
         if action == "saveReporte":
+            if not _puede_editar_reportes(user):
+                return {"ok": False, "msg": "No tienes permiso para editar reportes. Pídele al administrador que active 'Puede editar'."}
             item_id = payload.get("ID") or payload.get("id")
             data = payload_to_kwargs(REPORTE_MAP, payload)
             if not item_id:
@@ -1111,6 +1123,8 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
             return {"ok": True}
 
         if action == "deleteReporte":
+            if not _puede_editar_reportes(user):
+                return {"ok": False, "msg": "No tienes permiso para editar reportes. Pídele al administrador que active 'Puede editar'."}
             return delete_entity(db, Reporte, payload)
 
         if action == "guardarOfrendaRecibida":
@@ -1574,7 +1588,7 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
 
         # ── USUARIOS (raw array) ──
         if action == "getUsuarios":
-            return [{"ID": u.id, "Nombre": u.nombre, "Email": u.email, "Rol": u.rol, "Activo": "SI" if u.activo else "NO", "MenuPermitido": u.menu_permitido or "", "PuedeVerBitacora": "SI" if u.puede_ver_bitacora else "NO"} for u in db.query(Usuario).all()]
+            return [{"ID": u.id, "Nombre": u.nombre, "Email": u.email, "Rol": u.rol, "Activo": "SI" if u.activo else "NO", "MenuPermitido": u.menu_permitido or "", "PuedeVerBitacora": "SI" if u.puede_ver_bitacora else "NO", "PuedeEditar": "SI" if (str(u.rol or "").lower() == "propietario" or getattr(u, "puede_editar", True) is not False) else "NO"} for u in db.query(Usuario).all()]
 
         if action == "saveUsuario":
             item_id = payload.get("ID")
@@ -1600,6 +1614,11 @@ def dispatch(data: dict, db: Session = Depends(get_db)):
                 data["activo"] = str(data["activo"]).upper() in ("SI", "TRUE", "1", "YES")
             if "puede_ver_bitacora" in data:
                 data["puede_ver_bitacora"] = str(data["puede_ver_bitacora"]).upper() in ("SI", "TRUE", "1", "YES")
+            if "puede_editar" in data:
+                data["puede_editar"] = str(data["puede_editar"]).upper() in ("SI", "TRUE", "1", "YES")
+            # El propietario nunca se bloquea a sí mismo
+            if str(data.get("rol", "")).lower().strip() == "propietario":
+                data["puede_editar"] = True
             if item_id:
                 obj = db.query(Usuario).filter(Usuario.id == item_id).first()
                 if not obj: return {"ok": False, "msg": "Usuario no encontrado"}

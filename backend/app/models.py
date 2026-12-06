@@ -115,6 +115,7 @@ class Usuario(Base):
     activo = Column(Boolean, default=True)
     menu_permitido = Column(Text, nullable=True)
     puede_ver_bitacora = Column(Boolean, default=True)
+    puede_editar = Column(Boolean, default=True)
 
 class Supervisor(Base):
     __tablename__ = "supervisores"
