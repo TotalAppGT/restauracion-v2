@@ -6197,7 +6197,11 @@ function renderCuadre(el){
           </div>
           <div style="background:rgba(39,174,96,.2);border-radius:8px;padding:8px 12px;text-align:center;flex:1 1 120px;min-width:120px;overflow:hidden">
             <div style="font-size:20px;font-weight:900;line-height:1.15;overflow-wrap:anywhere" id="cuaEntregaron">0</div>
-            <div style="font-size:10px;opacity:.8">✓ Ofrenda Recibida</div>
+            <div style="font-size:10px;opacity:.8">✓ Entregaron</div>
+          </div>
+          <div style="background:rgba(39,174,96,.3);border-radius:8px;padding:8px 12px;text-align:center;flex:1 1 120px;min-width:120px;overflow:hidden">
+            <div style="font-size:20px;font-weight:900;line-height:1.15;overflow-wrap:anywhere" id="cuaOfrendaRec">Q 0.00</div>
+            <div style="font-size:10px;opacity:.8">Ofrenda Recibida</div>
           </div>
           <div style="background:rgba(232,160,32,.2);border-radius:8px;padding:8px 12px;text-align:center;flex:1 1 120px;min-width:120px;overflow:hidden">
             <div style="font-size:20px;font-weight:900;line-height:1.15;overflow-wrap:anywhere" id="cuaPendienteEntrega">0</div>
@@ -6206,6 +6210,10 @@ function renderCuadre(el){
           <div style="background:rgba(231,76,60,.2);border-radius:8px;padding:8px 12px;text-align:center;flex:1 1 120px;min-width:120px;overflow:hidden">
             <div style="font-size:20px;font-weight:900;line-height:1.15;overflow-wrap:anywhere" id="cuaPendientes">0</div>
             <div style="font-size:10px;opacity:.8">⏳ Sin Reporte</div>
+          </div>
+          <div style="background:rgba(232,160,32,.25);border-radius:8px;padding:8px 12px;text-align:center;flex:1 1 120px;min-width:120px;overflow:hidden">
+            <div style="font-size:20px;font-weight:900;line-height:1.15;overflow-wrap:anywhere" id="cuaOfrendaPend">Q 0.00</div>
+            <div style="font-size:10px;opacity:.8">Ofrenda Pendiente</div>
           </div>
           <div style="background:rgba(232,160,32,.2);border-radius:8px;padding:8px 12px;text-align:center;flex:1 1 120px;min-width:120px;overflow:hidden">
             <div style="font-size:20px;font-weight:900;line-height:1.15;overflow-wrap:anywhere" id="cuaOfrenda">Q 0.00</div>
@@ -6407,6 +6415,8 @@ function cargarCuadreDominical(){
     document.getElementById('cuaPendienteEntrega').textContent=res.pendienteEntrega||0;
     document.getElementById('cuaPendientes').textContent=res.pendientes||0;
     document.getElementById('cuaOfrenda').textContent='Q '+(res.ofrendaTotal||0).toFixed(2);
+    var recEl=document.getElementById('cuaOfrendaRec');if(recEl)recEl.textContent='Q '+(res.ofrendaRecibida||0).toFixed(2);
+    var pendEl=document.getElementById('cuaOfrendaPend');if(pendEl)pendEl.textContent='Q '+(res.ofrendaPendiente||0).toFixed(2);
     _cuadreFecha=desde;
     _cuadreHasta=hasta;
     filtrarCuadre();
