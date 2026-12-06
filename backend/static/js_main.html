@@ -6288,7 +6288,11 @@ function _cuaMsLabel(kind,opts,sel){
   var name=kind==='dist'?'Distrito':kind==='zona'?'Zona':'Estado';
   if(_cuaSelNone(kind))return name+': Ninguno';
   if(!sel.length||sel.length>=opts.length)return name+': '+(kind==='dist'?'Todos':kind==='zona'?'Todas':'Todos');
-  if(sel.length<=2)return name+': '+sel.join(', ');
+  var lbl=function(v){
+    if(kind==='estado'){var m={entregaron:'Ofrenda Recibida',pendienteEntrega:'Pendiente Entrega',pendientes:'Sin Reporte'};return m[v]||v;}
+    return v;
+  };
+  if(sel.length<=2)return name+': '+sel.map(lbl).join(', ');
   return name+': '+sel.length+' seleccionados';
 }
 function cuaToggleMs(id){
