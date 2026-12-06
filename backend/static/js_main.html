@@ -6163,7 +6163,17 @@ var RENDERS={dashboard:renderDashboard,reportes:renderReportes,reporteDigital:re
 // CUADRE DOMINICAL — Cierre semanal (domingo 12am)
 // ══════════════════════════════════════════════════════════
 function renderCuadre(el){
-  el.innerHTML=`<div class="mod-hdr"><h2><i class="fas fa-calculator"></i> Cuadre Dominical — Cierre Semanal</h2>
+  el.innerHTML=`<style>
+.cua-ms{position:relative;display:inline-block}
+.cua-ms-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:150px;padding:8px 12px;border:1px solid var(--brd);border-radius:8px;background:#fff;font-size:12px;color:var(--tx);cursor:pointer}
+.cua-ms-panel{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:1400;min-width:220px;max-height:280px;overflow:auto;background:#fff;border:1px solid var(--brd);border-radius:10px;box-shadow:0 12px 30px rgba(15,23,42,.18);padding:6px}
+.cua-ms-panel.open{display:block}
+.cua-ms-head{display:flex;justify-content:space-between;gap:10px;padding:4px 6px 6px;border-bottom:1px solid #eef2f8;font-size:11px;font-weight:800;color:var(--pr)}
+.cua-ms-head span{cursor:pointer}
+.cua-ms-opt{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;font-size:12px;cursor:pointer;white-space:nowrap}
+.cua-ms-opt:hover{background:#f1f5fb}
+.cua-ms-opt input{width:15px;height:15px;accent-color:#2563a8}
+</style><div class="mod-hdr"><h2><i class="fas fa-calculator"></i> Cuadre Dominical — Cierre Semanal</h2>
   <div class="mod-acts">
     <button class="btn btn-sm" style="background:#6b7280;color:#fff" onclick="nav(reporteModPrevio||'reportes')"><i class="fas fa-arrow-left"></i> Volver</button>
     <button class="btn btn-pr btn-sm" onclick="cargarCuadreDominical()"><i class="fas fa-sync"></i> Actualizar</button>
@@ -6224,14 +6234,19 @@ function renderCuadre(el){
   <div class="card" style="padding:0">
     <div style="padding:12px 16px;border-bottom:1px solid var(--brd);display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <div class="sb2" style="flex:1;min-width:180px"><i class="fas fa-search"></i><input type="text" id="cuaBuscar" placeholder="Buscar líder..." oninput="filtrarCuadre(this.value)"></div>
-      <select id="cuaDist" class="fsl" onchange="filtrarCuadre()"><option value="">Distrito: Todos</option></select>
-      <select id="cuaZona" class="fsl" onchange="filtrarCuadre()"><option value="">Zona: Todas</option></select>
-      <select id="cuaFiltro" class="fsl" onchange="filtrarCuadre()">
-        <option value="">Todos</option>
-        <option value="entregaron">✓ Ofrenda Recibida</option>
-        <option value="pendienteEntrega">📝 Pendiente Entrega</option>
-        <option value="pendientes">⏳ Sin Reporte</option>
-      </select>
+      <div class="cua-ms" id="cuaMsDist">
+        <button type="button" class="cua-ms-btn" onclick="cuaToggleMs('cuaMsDist')"><span id="cuaMsDistLbl">Distrito: Todos</span><i class="fas fa-caret-down"></i></button>
+        <div class="cua-ms-panel" id="cuaMsDistPanel"></div>
+      </div>
+      <div class="cua-ms" id="cuaMsZona">
+        <button type="button" class="cua-ms-btn" onclick="cuaToggleMs('cuaMsZona')"><span id="cuaMsZonaLbl">Zona: Todas</span><i class="fas fa-caret-down"></i></button>
+        <div class="cua-ms-panel" id="cuaMsZonaPanel"></div>
+      </div>
+      <div class="cua-ms" id="cuaMsEstado">
+        <button type="button" class="cua-ms-btn" onclick="cuaToggleMs('cuaMsEstado')"><span id="cuaMsEstadoLbl">Estado: Todos</span><i class="fas fa-caret-down"></i></button>
+        <div class="cua-ms-panel" id="cuaMsEstadoPanel"></div>
+      </div>
+      <button class="btn btn-ol btn-sm" onclick="limpiarCuadreFiltros()" title="Limpiar filtros"><i class="fas fa-times"></i> Limpiar</button>
     </div>
     <div id="cuaResumen" style="padding:10px 16px;border-bottom:1px solid var(--brd);background:#f8fafd"></div>
     <div style="padding:10px 16px;border-bottom:1px solid var(--brd)">
@@ -6257,6 +6272,72 @@ var _cuadreFecha='';
 var _cuadreHasta='';
 var _cuadreSoloNoRealizados=false;
 var _cuadreMetaTotals=null;
+var _cuaFiltros={dist:[],zona:[],estado:[]};
+var _cuaNone='__none__';
+function _cuaCap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
+function _cuaSelActive(kind){var s=_cuaFiltros[kind]||[];return (s.length&&s[0]===_cuaNone)?[]:s;}
+function _cuaSelNone(kind){var s=_cuaFiltros[kind]||[];return s.length>0&&s[0]===_cuaNone;}
+function _cuaMsOptions(kind){
+  if(kind==='estado')return [{v:'entregaron',label:'✓ Ofrenda Recibida'},{v:'pendienteEntrega',label:'📝 Pendiente Entrega'},{v:'pendientes',label:'⏳ Sin Reporte'}];
+  var key=kind==='dist'?'distrito':'zona';
+  var vals=[...new Set((_cuadreData||[]).map(function(r){return String(r[key]||'?').trim()||'?';}))];
+  vals.sort(function(a,b){return (parseInt(a)||999)-(parseInt(b)||999);});
+  return vals.map(function(v){return {v:v,label:(v==='?'?'S/D':(kind==='dist'?'Distrito ':'Zona ')+v)};});
+}
+function _cuaMsLabel(kind,opts,sel){
+  var name=kind==='dist'?'Distrito':kind==='zona'?'Zona':'Estado';
+  if(_cuaSelNone(kind))return name+': Ninguno';
+  if(!sel.length||sel.length>=opts.length)return name+': '+(kind==='dist'?'Todos':kind==='zona'?'Todas':'Todos');
+  if(sel.length<=2)return name+': '+sel.join(', ');
+  return name+': '+sel.length+' seleccionados';
+}
+function cuaToggleMs(id){
+  var panel=document.getElementById(id+'Panel');if(!panel)return;
+  var open=panel.classList.contains('open');
+  document.querySelectorAll('.cua-ms-panel.open').forEach(function(p){p.classList.remove('open');});
+  if(!open)panel.classList.add('open');
+}
+function _cuaRenderMs(){
+  ['dist','zona','estado'].forEach(function(kind){
+    var opts=_cuaMsOptions(kind);
+    var sel=_cuaFiltros[kind]||[];
+    var none=_cuaSelNone(kind);
+    var all=opts.map(function(o){return o.v;});
+    var checkedVals=none?[]:(sel.length?sel:all);
+    var panel=document.getElementById('cuaMs'+_cuaCap(kind)+'Panel');
+    if(panel){
+      var html='<div class="cua-ms-head"><span onclick="cuaMsAll(\''+kind+'\')">Todos</span><span onclick="cuaMsNone(\''+kind+'\')">Ninguno</span></div>';
+      html+=opts.map(function(o){
+        var chk=checkedVals.indexOf(o.v)>=0?'checked':'';
+        return '<label class="cua-ms-opt"><input type="checkbox" data-kind="'+kind+'" data-val="'+esc(o.v)+'" '+chk+' onchange="cuaMsToggle(this)"><span>'+esc(o.label)+'</span></label>';
+      }).join('');
+      panel.innerHTML=html;
+    }
+    var lbl=document.getElementById('cuaMs'+_cuaCap(kind)+'Lbl');
+    if(lbl)lbl.textContent=_cuaMsLabel(kind,opts,sel);
+  });
+}
+function cuaMsToggle(el){
+  var kind=el.dataset.kind;
+  var panel=el.closest('.cua-ms-panel');
+  var all=Array.from(panel.querySelectorAll('input[type=checkbox]')).map(function(x){return x.dataset.val;});
+  var checked=Array.from(panel.querySelectorAll('input[type=checkbox]:checked')).map(function(x){return x.dataset.val;});
+  _cuaFiltros[kind]=checked.length===0?[_cuaNone]:(checked.length===all.length?[]:checked);
+  _cuaRenderMs();
+  filtrarCuadre();
+}
+function cuaMsAll(kind){_cuaFiltros[kind]=[];_cuaRenderMs();filtrarCuadre();}
+function cuaMsNone(kind){_cuaFiltros[kind]=[_cuaNone];_cuaRenderMs();filtrarCuadre();}
+function limpiarCuadreFiltros(){
+  _cuaFiltros={dist:[],zona:[],estado:[]};
+  var q=document.getElementById('cuaBuscar');if(q)q.value='';
+  if(_cuadreSoloNoRealizados){_cuadreSoloNoRealizados=false;var b=document.getElementById('btnNoRealizados');if(b){b.style.background='#fff';b.style.color='#c0392b';b.innerHTML='<i class="fas fa-user-times"></i> Grupos NO Realizados';}}
+  _cuaRenderMs();filtrarCuadre();
+}
+if(!window._cuaMsListener){
+  window._cuaMsListener=true;
+  document.addEventListener('click',function(e){if(!e.target.closest('.cua-ms')){document.querySelectorAll('.cua-ms-panel.open').forEach(function(p){p.classList.remove('open');});}});
+}
 function toggleNoRealizados(){
   _cuadreSoloNoRealizados=!_cuadreSoloNoRealizados;
   var b=document.getElementById('btnNoRealizados');
@@ -6283,10 +6364,12 @@ function cargarCuadreDominical(){
     _cuadreMetaTotals={meta:res.meta||0,actual:res.actual||0,avance:res.avance||0,metaGrupo:res.metaOfrendaGrupo||15};
     var mgEl=document.getElementById('cuaMetaGrupo');if(mgEl)mgEl.textContent=(res.metaOfrendaGrupo||15);
     renderCuadreMeta();
-    // Poblar selects de Distrito y Zona
-    var distSel=document.getElementById('cuaDist'), zonaSel=document.getElementById('cuaZona');
-    if(distSel){var ds=[...new Set((_cuadreData||[]).map(function(r){return (r.distrito||'').trim();}).filter(Boolean))].sort(function(a,b){return (parseInt(a)||999)-(parseInt(b)||999);});var curD=distSel.value;distSel.innerHTML='<option value="">Distrito: Todos</option>'+ds.map(function(d){return '<option value="'+esc(d)+'">Distrito '+esc(d)+'</option>';}).join('');distSel.value=curD;}
-    if(zonaSel){var zs=[...new Set((_cuadreData||[]).map(function(r){return (r.zona||'').trim();}).filter(Boolean))].sort(function(a,b){return (parseInt(a)||999)-(parseInt(b)||999);});var curZ=zonaSel.value;zonaSel.innerHTML='<option value="">Zona: Todas</option>'+zs.map(function(z){return '<option value="'+esc(z)+'">Zona '+esc(z)+'</option>';}).join('');zonaSel.value=curZ;}
+    // Poblar multiselects conservando selecciones válidas
+    ['dist','zona'].forEach(function(kind){
+      var valid=_cuaMsOptions(kind).map(function(o){return o.v;});
+      _cuaFiltros[kind]=(_cuaFiltros[kind]||[]).filter(function(v){return v===_cuaNone||valid.indexOf(v)>=0;});
+    });
+    _cuaRenderMs();
     document.getElementById('cuaTotal').textContent=res.totalLideres||0;
     document.getElementById('cuaEntregaron').textContent=res.entregaron||0;
     document.getElementById('cuaPendienteEntrega').textContent=res.pendienteEntrega||0;
@@ -6327,9 +6410,12 @@ function renderCuadreTable(data){
 function _cuadreFiltrosTexto(){
   var parts=[];
   var q=(document.getElementById('cuaBuscar')||{}).value||''; if(q)parts.push('Buscar: '+q);
-  var d=(document.getElementById('cuaDist')||{}).value||''; if(d)parts.push('Distrito '+d);
-  var z=(document.getElementById('cuaZona')||{}).value||''; if(z)parts.push('Zona '+z);
-  var f=(document.getElementById('cuaFiltro')||{}).value||''; if(f)parts.push(({entregaron:'Ofrenda recibida',pendienteEntrega:'Pendiente entrega',pendientes:'Sin reporte'})[f]||f);
+  ['dist','zona','estado'].forEach(function(kind){
+    var sel=_cuaFiltros[kind]||[];
+    var opts=_cuaMsOptions(kind);
+    if(_cuaSelNone(kind) || (sel.length && sel.length<opts.length)) parts.push(_cuaMsLabel(kind,opts,sel));
+  });
+  if(_cuadreSoloNoRealizados)parts.push('SOLO NO REALIZADOS');
   return parts.length?parts.join(' | '):'Todos los líderes';
 }
 function _agruparCuadre(data){
@@ -6395,14 +6481,16 @@ function renderCuadreResumen(data){
 }
 function renderCuadreMeta(){
   var tb=document.getElementById('cuaMetaTb');if(!tb)return;
-  var fDist=(document.getElementById('cuaDist')||{}).value||'';
-  var fZona=(document.getElementById('cuaZona')||{}).value||'';
+  var dAct=_cuaSelActive('dist'), zAct=_cuaSelActive('zona');
+  var dNone=_cuaSelNone('dist'), zNone=_cuaSelNone('zona');
   var ag=_cuadreAgrupado||[];
   var rows='';var gGru=0,gMeta=0,gAct=0,gAva=0;
   ag.forEach(function(dg){
-    if(fDist&&String(dg.distrito)!==fDist)return;
+    if(dNone)return;
+    if(dAct.length&&dAct.indexOf(String(dg.distrito))<0)return;
     (dg.zonas||[]).forEach(function(zg){
-      if(fZona&&String(zg.zona)!==fZona)return;
+      if(zNone)return;
+      if(zAct.length&&zAct.indexOf(String(zg.zona))<0)return;
       var meta=Number(zg.meta||0),act=Number(zg.actual||0),ava=Number(zg.avance||0);
       gGru+=Number(zg.totalLideres||0);gMeta+=meta;gAct+=act;gAva+=ava;
       var col=ava>=0?'color:#059669;':'color:#dc2626;';
@@ -6415,16 +6503,17 @@ function renderCuadreMeta(){
 }
 function filtrarCuadre(q){
   q=q||document.getElementById('cuaBuscar')?.value||'';
-  var filtro=document.getElementById('cuaFiltro')?.value||'';
-  var fDist=document.getElementById('cuaDist')?.value||'';
-  var fZona=document.getElementById('cuaZona')?.value||'';
+  var dAct=_cuaSelActive('dist'), zAct=_cuaSelActive('zona'), eAct=_cuaSelActive('estado');
+  var dNone=_cuaSelNone('dist'), zNone=_cuaSelNone('zona'), eNone=_cuaSelNone('estado');
   var data=_cuadreData||[];
+  if(dNone||zNone||eNone)data=[];
   if(q)data=data.filter(function(r){return (r.nombre||'').toLowerCase().includes(q.toLowerCase())||(r.codigo||'').includes(q);});
-  if(fDist)data=data.filter(function(r){return (r.distrito||'').trim()===fDist;});
-  if(fZona)data=data.filter(function(r){return (r.zona||'').trim()===fZona;});
-  if(filtro==='entregaron')data=data.filter(function(r){return r.tieneReporte&&r.ofrendaRecibida;});
-  else if(filtro==='pendienteEntrega')data=data.filter(function(r){return r.tieneReporte&&!r.ofrendaRecibida;});
-  else if(filtro==='pendientes')data=data.filter(function(r){return !r.tieneReporte;});
+  if(dAct.length)data=data.filter(function(r){return dAct.indexOf(String(r.distrito||'').trim())>=0;});
+  if(zAct.length)data=data.filter(function(r){return zAct.indexOf(String(r.zona||'').trim())>=0;});
+  if(eAct.length)data=data.filter(function(r){
+    var est=!r.tieneReporte?'pendientes':(((Number(r.ofrendaPendienteAmt||0)>0.0001)||!r.ofrendaRecibida)?'pendienteEntrega':'entregaron');
+    return eAct.indexOf(est)>=0;
+  });
   if(_cuadreSoloNoRealizados)data=data.filter(function(r){return !r.tieneReporte;});
   _cuadreFiltrado=data;
   renderCuadreResumen(data);
@@ -6524,14 +6613,16 @@ function exportCuadreExcel(){
   });
   rows.push(_mk({d:'TOTAL GENERAL',r:(t.ent+t.pe)+' realiz.',a:t.asis,f:t.fru,t:t.ofr,rec:t.rec,pen:t.pen}));
   // Sección META por Pastor de Zona
-  var fDistM=(document.getElementById('cuaDist')||{}).value||'';
-  var fZonaM=(document.getElementById('cuaZona')||{}).value||'';
+  var dMetaAct=_cuaSelActive('dist'), zMetaAct=_cuaSelActive('zona');
+  var dMetaNone=_cuaSelNone('dist'), zMetaNone=_cuaSelNone('zona');
   rows.push(_mk({d:'META POR PASTOR DE ZONA (Q'+((_cuadreMetaTotals&&_cuadreMetaTotals.metaGrupo)||15)+' por grupo)'}));
   var gGru=0,gMeta=0,gAct=0,gAva=0;
   (_cuadreAgrupado||[]).forEach(function(dg){
-    if(fDistM&&String(dg.distrito)!==fDistM)return;
+    if(dMetaNone)return;
+    if(dMetaAct.length&&dMetaAct.indexOf(String(dg.distrito))<0)return;
     (dg.zonas||[]).forEach(function(zg){
-      if(fZonaM&&String(zg.zona)!==fZonaM)return;
+      if(zMetaNone)return;
+      if(zMetaAct.length&&zMetaAct.indexOf(String(zg.zona))<0)return;
       var m=Number(zg.meta||0),a=Number(zg.actual||0),av=Number(zg.avance||0);
       gGru+=Number(zg.totalLideres||0);gMeta+=m;gAct+=a;gAva+=av;
       var row=_mk({d:dg.distrito,pz:zg.pastor||('Zona '+zg.zona)});
@@ -6545,15 +6636,17 @@ function exportCuadreExcel(){
   exportXLS(rows,'Cuadre Dominical','cuadre_dominical');
 }
 function _cuadreMetaHTML(){
-  var fDist=(document.getElementById('cuaDist')||{}).value||'';
-  var fZona=(document.getElementById('cuaZona')||{}).value||'';
+  var dFilter=_cuaSelActive('dist'), zFilter=_cuaSelActive('zona');
+  var dNone=_cuaSelNone('dist'), zNone=_cuaSelNone('zona');
   var ag=_cuadreAgrupado||[];
   var rows='';var gGru=0,gMeta=0,gAct=0,gAva=0;
   ag.forEach(function(dg){
-    if(fDist&&String(dg.distrito)!==fDist)return;
+    if(dNone)return;
+    if(dFilter.length&&dFilter.indexOf(String(dg.distrito))<0)return;
     var dGru=0,dMeta=0,dAct=0,dAva=0,zr='';
     (dg.zonas||[]).forEach(function(zg){
-      if(fZona&&String(zg.zona)!==fZona)return;
+      if(zNone)return;
+      if(zFilter.length&&zFilter.indexOf(String(zg.zona))<0)return;
       var m=Number(zg.meta||0),a=Number(zg.actual||0),av=Number(zg.avance||0);
       dGru+=Number(zg.totalLideres||0);dMeta+=m;dAct+=a;dAva+=av;
       zr+='<tr><td style="text-align:left">'+esc(zg.pastor||('Zona '+zg.zona))+'</td><td>'+zg.totalLideres+'</td><td style="text-align:right">'+fmtQ(m)+'</td><td style="text-align:right">'+fmtQ(a)+'</td><td style="text-align:right;font-weight:800;'+(av>=0?'color:#059669':'color:#dc2626')+'">'+fmtQ(av)+'</td></tr>';
@@ -6653,13 +6746,14 @@ function descargarCuadrePDF(){
 // ── GRUPOS NO REALIZADOS (sin reporte = grupo no realizado) ──
 var _cuadreNoRealizados=[];
 function _cuadreNoRealizadosData(){
-  var fDist=(document.getElementById('cuaDist')||{}).value||'';
-  var fZona=(document.getElementById('cuaZona')||{}).value||'';
+  var dAct=_cuaSelActive('dist'), zAct=_cuaSelActive('zona');
+  var dNone=_cuaSelNone('dist'), zNone=_cuaSelNone('zona');
   var q=((document.getElementById('cuaBuscar')||{}).value||'').toLowerCase();
+  if(dNone||zNone)return [];
   return (_cuadreData||[]).filter(function(r){
     if(r.tieneReporte)return false;
-    if(fDist&&(r.distrito||'').trim()!==fDist)return false;
-    if(fZona&&(r.zona||'').trim()!==fZona)return false;
+    if(dAct.length&&dAct.indexOf(String(r.distrito||'').trim())<0)return false;
+    if(zAct.length&&zAct.indexOf(String(r.zona||'').trim())<0)return false;
     if(q&&!((r.nombre||'').toLowerCase().includes(q)||(r.codigo||'').includes(q)))return false;
     return true;
   });
