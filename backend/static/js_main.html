@@ -998,6 +998,50 @@ function imprimirDash(){
 // REPORTE DE GRUPOS (con tabs Todos / Pendientes)
 // ══════════════════════════════════════════════════════════
 let _rep=[];let _repTab='todos';let _qRep='';
+function _pendientesPorPastor(){
+  var leaders=APP.hermanos||_herm||[];
+  var reported={};
+  (_rep||[]).forEach(function(r){var c=String(r['Codigo']||'').trim().toUpperCase();if(c)reported[c]=true;});
+  var fd=(document.getElementById('rDist')||{}).value||'';
+  var fz=(document.getElementById('rZona')||{}).value||'';
+  var map={};
+  leaders.forEach(function(h){
+    var code=String(h['CodigoL']||'').trim();if(!code)return;
+    if(fd&&String(h['Distrito']||'').trim()!==fd)return;
+    if(fz&&String(h['Zona']||'').trim()!==fz)return;
+    var pz=String(h['Pastor Zona']||'S/P').trim()||'S/P';
+    if(!map[pz])map[pz]={pastor:pz,total:0,faltan:[]};
+    map[pz].total++;
+    if(!reported[code.toUpperCase()]){
+      map[pz].faltan.push({nombre:h['NombreL']||'',codigo:code,distrito:h['Distrito']||'',zona:h['Zona']||''});
+    }
+  });
+  return Object.keys(map).sort(function(a,b){return a.localeCompare(b);}).map(function(k){return map[k];}).filter(function(x){return x.faltan.length>0;});
+}
+function _pendChipsHTML(list){
+  if(!list.length)return '<div style="padding:10px;color:#059669;font-weight:700"><i class="fas fa-check-circle"></i> Todos los líderes del filtro ya reportaron.</div>';
+  return '<div style="display:flex;flex-wrap:wrap;gap:8px">'+list.map(function(x){
+    var pop=x.faltan.map(function(f){return '<div style="padding:2px 0;border-bottom:1px solid #f3f5f9">'+esc(f.nombre)+' <span style="color:#94a3b8">('+esc(f.codigo)+') D'+esc(f.distrito)+' Z'+esc(f.zona)+'</span></div>';}).join('');
+    return '<div class="pend-chip" onclick="this.classList.toggle(\'open\')" style="position:relative;background:#fff8e1;border:1px solid #f0b429;border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer">'
+      +'<b>'+esc(x.pastor)+'</b> <span style="background:#f0b429;color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;font-weight:800">'+x.faltan.length+'</span>'
+      +'<div class="pend-pop" style="display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:1500;background:#fff;border:1px solid #e2e8f2;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px 10px;min-width:250px;max-width:360px;max-height:240px;overflow:auto;font-size:11px;color:#334155">'
+      +'<div style="font-weight:800;color:#8a5a00;margin-bottom:4px">Faltan '+x.faltan.length+' de '+x.total+'</div>'+pop+'</div></div>';
+  }).join('')+'</div>';
+}
+function renderPendientesPorPastor(){
+  var el=document.getElementById('repPendList');if(!el)return;
+  var list=_pendientesPorPastor();
+  var total=list.reduce(function(s,x){return s+x.faltan.length;},0);
+  var t=document.getElementById('repPendTotal');if(t)t.textContent=total?('· '+total+' sin reporte'):'';
+  el.innerHTML=_pendChipsHTML(list);
+}
+function renderPendientesEnForm(){
+  var el=document.getElementById('rfPendList');if(!el)return;
+  var list=_pendientesPorPastor();
+  var total=list.reduce(function(s,x){return s+x.faltan.length;},0);
+  var t=document.getElementById('rfPendTotal');if(t)t.textContent=total?('· '+total+' sin reporte'):'';
+  el.innerHTML=_pendChipsHTML(list);
+}
 function renderReportes(el){
   el.innerHTML=`<div class="mod-hdr"><h2><i class="fas fa-file-alt"></i> Reporte de Grupos</h2>
   <div class="mod-acts">
@@ -1007,6 +1051,11 @@ function renderReportes(el){
     <button class="btn btn-ac btn-sm" onclick="abrirFiltroAsistencia()" style="background:linear-gradient(135deg,#7d3c98,#5b2c6f);border:none"><i class="fas fa-search-plus"></i> Asistencia Hoy</button>
     <button class="btn btn-pr btn-sm" onclick="reporteModPrevio='reportes';nav('cuadre',true)" style="background:linear-gradient(135deg,#1a3a5c,#2563a8);border:none"><i class="fas fa-calculator"></i> Cuadre Domingo</button>
   </div></div>
+  <style>.pend-chip:hover .pend-pop,.pend-chip.open .pend-pop{display:block!important}</style>
+  <div class="card" style="border-left:4px solid #d97706;margin-bottom:14px">
+    <div class="ct"><i class="fas fa-user-clock"></i> Pendientes por Pastor de Zona <span id="repPendTotal" style="font-size:11px;color:#8a5a00;font-weight:700"></span></div>
+    <div id="repPendList" style="min-height:34px"></div>
+  </div>
   <!-- PANEL FILTRO DINÁMICO -->
 <div id="panelAsistencia" style="display:none;margin-bottom:14px">
     <div class="card" style="border-left:4px solid #7d3c98;padding:0;overflow:hidden">
@@ -1506,6 +1555,7 @@ function refrescarRepVista(){
   var d=getVisibleRep();
   renderRepTable(d);
   renderRepRes(d);
+  renderPendientesPorPastor();
   var pend=_rep.filter(function(r){return r['Ofrenda Recibida']==='Pendiente'||r['Ofrenda Recibida']==='';});
   var bt=document.getElementById('badge_todos'),bp=document.getElementById('badge_pendientes');
   if(bt)bt.textContent=_rep.length;if(bp)bp.textContent=pend.length;
@@ -1668,8 +1718,13 @@ function repForm(r){
     </div>`;
   }
   segsHTML += '</div>';
-  _segRepCount = initialSeg;  return `<div class="fg2">
+  _segRepCount = initialSeg;  return `<style>.pend-chip:hover .pend-pop,.pend-chip.open .pend-pop{display:block!important}</style>
+  <div class="fg2">
   <input type="hidden" id="rf_id" value="${esc(r['ID']||'')}">
+  <details open class="full" style="background:#fff8e1;border:1px solid #f0b429;border-radius:8px;padding:8px 10px">
+    <summary style="cursor:pointer;font-weight:800;color:#8a5a00"><i class="fas fa-user-clock"></i> Pendientes por Pastor de Zona <span id="rfPendTotal" style="font-size:11px;font-weight:700"></span></summary>
+    <div id="rfPendList" style="margin-top:6px"></div>
+  </details>
   <div class="full"><div class="sect-title"><i class="fas fa-search"></i> Búsqueda por Código de Líder</div></div>
   <div class="fgg full"><label>Código de Líder <span class="req">*</span></label>
     <div class="cod-row" style="display:flex;gap:6px;flex-wrap:wrap">
@@ -1848,7 +1903,7 @@ function mFootXL(saveFn,label){
     +'<button class="btn btn-pr" onclick="'+saveFn+'()"><i class="fas fa-save"></i> '+label+'</button>';
 }
 
-function newReporte(){openModal('Nuevo Reporte de Grupo',repForm(),"<button class=\"btn btn-ol\" onclick=\"closeModal()\">Cancelar</button><button class=\"btn btn-pr\" onclick=\"saveRepForm()\"><i class=\"fas fa-save\"></i> Guardar</button>",'xl');}
+function newReporte(){openModal('Nuevo Reporte de Grupo',repForm(),"<button class=\"btn btn-ol\" onclick=\"closeModal()\">Cancelar</button><button class=\"btn btn-pr\" onclick=\"saveRepForm()\"><i class=\"fas fa-save\"></i> Guardar</button>",'xl');setTimeout(function(){renderPendientesEnForm();},150);}
 function editRep(id){
   const r=_rep.find(x=>String(x['ID'])==String(id));
   if(!r)return;
@@ -1859,6 +1914,7 @@ function editRep(id){
     'xl'
   );
   setTimeout(()=>buscarLider(r['Codigo']),100);
+  setTimeout(renderPendientesEnForm,180);
 }
 function viewRep(id){
   const r=_rep.find(x=>String(x['ID'])==String(id));if(!r)return;
@@ -6385,10 +6441,10 @@ function _cuaRenderMs(){
     var sel=_cuaFiltros[kind]||[];
     var none=_cuaSelNone(kind);
     var all=opts.map(function(o){return o.v;});
-    var checkedVals=none?[]:(sel.length?sel:all);
+    var checkedVals=none?[]:sel;
     var panel=document.getElementById('cuaMs'+_cuaCap(kind)+'Panel');
     if(panel){
-      var html='<div class="cua-ms-head"><span onclick="cuaMsAll(\''+kind+'\')">Todos</span><span onclick="cuaMsNone(\''+kind+'\')">Ninguno</span></div>';
+      var html='<div class="cua-ms-head"><span onclick="cuaMsAll(\''+kind+'\')">Todos</span></div>';
       html+=opts.map(function(o){
         var chk=checkedVals.indexOf(o.v)>=0?'checked':'';
         return '<label class="cua-ms-opt"><input type="checkbox" data-kind="'+kind+'" data-val="'+esc(o.v)+'" '+chk+' onchange="cuaMsToggle(this)"><span>'+esc(o.label)+'</span></label>';
@@ -6404,11 +6460,15 @@ function cuaMsToggle(el){
   var panel=el.closest('.cua-ms-panel');
   var all=Array.from(panel.querySelectorAll('input[type=checkbox]')).map(function(x){return x.dataset.val;});
   var checked=Array.from(panel.querySelectorAll('input[type=checkbox]:checked')).map(function(x){return x.dataset.val;});
-  _cuaFiltros[kind]=checked.length===0?[_cuaNone]:(checked.length===all.length?[]:checked);
+  _cuaFiltros[kind]=checked.length===0?[]:(checked.length===all.length?all:checked);
   _cuaRenderMs();
   filtrarCuadre();
 }
-function cuaMsAll(kind){_cuaFiltros[kind]=[];_cuaRenderMs();filtrarCuadre();}
+function cuaMsAll(kind){
+  _cuaFiltros[kind]=_cuaMsOptions(kind).map(function(o){return o.v;});
+  _cuaRenderMs();
+  filtrarCuadre();
+}
 function cuaMsNone(kind){_cuaFiltros[kind]=[_cuaNone];_cuaRenderMs();filtrarCuadre();}
 function limpiarCuadreFiltros(){
   _cuaFiltros={dist:[],zona:[],pastor:[],estado:[]};
